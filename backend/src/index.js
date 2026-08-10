@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const { backfillExistingDataToDefaultUser, currentUser, requireAdmin, householdScope } = require('./middleware/currentUser');
 const ensureHouseholds = require('./migrateHouseholds');
 const seedDemoData = require('./seedDemoData');
+const ensureCategoryGoalIndexes = require('./services/ensureCategoryGoalIndexes');
 
 const app = express();
 const production = process.env.NODE_ENV === 'production';
@@ -110,6 +111,8 @@ mongoose
       console.log('Bootstrap users are ready');
     }
     await ensureHouseholds();
+    const removedGoalIndexes = await ensureCategoryGoalIndexes();
+    if (removedGoalIndexes.length) console.log(`Removed legacy category-goal index(es): ${removedGoalIndexes.join(', ')}`);
     app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
   })
   .catch((err) => {

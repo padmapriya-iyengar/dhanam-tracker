@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Pencil, RefreshCw, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import DirhamSymbol from './DirhamSymbol';
 import { categoryGoalsApi, fmt } from '../services/api';
 
@@ -25,28 +25,39 @@ function CategoryRow({ category, goalFromDB, onGoalSaved }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const savingRef = useRef(false);
 
   useEffect(() => { setGoal(goalFromDB ?? DEFAULT_GOAL); }, [goalFromDB]);
 
   const pct = goal > 0 ? Math.min((total / goal) * 100, 100) : 0;
   const isOver = total > goal;
 
-  const startEdit = () => { setDraft(String(goal)); setEditing(true); };
-  const cancelEdit = () => setEditing(false);
+  const startEdit = () => { setDraft(String(goal)); setSaveError(''); setEditing(true); };
+  const cancelEdit = () => { setSaveError(''); setEditing(false); };
 
   const commitEdit = async () => {
     const val = parseFloat(draft);
-    if (!isNaN(val) && val > 0) {
-      setSaving(true);
-      try {
-        await categoryGoalsApi.update(categoryId, val);
-        setGoal(val);
-        onGoalSaved?.();
-      } finally {
-        setSaving(false);
-      }
+    if (!Number.isFinite(val) || val <= 0) {
+      setSaveError('Enter an amount greater than 0.');
+      return;
     }
-    setEditing(false);
+    if (savingRef.current) return;
+
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError('');
+    try {
+      await categoryGoalsApi.update(categoryId, val);
+      setGoal(val);
+      setEditing(false);
+      onGoalSaved?.();
+    } catch (error) {
+      setSaveError(error.response?.data?.error || error.message || 'Could not save the goal.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -86,14 +97,20 @@ function CategoryRow({ category, goalFromDB, onGoalSaved }) {
                     disabled={saving}
                   />
                   <button
-                    onMouseDown={commitEdit}
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={commitEdit}
+                    disabled={saving}
                     className="p-1.5 text-emerald-500 hover:text-emerald-600 active:text-emerald-700 transition-colors rounded-md hover:bg-emerald-50"
                     title="Save"
                   >
                     <Check size={14} />
                   </button>
                   <button
-                    onMouseDown={cancelEdit}
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={cancelEdit}
+                    disabled={saving}
                     className="p-1.5 text-slate-400 hover:text-slate-600 active:text-slate-700 transition-colors rounded-md hover:bg-slate-100"
                     title="Cancel"
                   >
@@ -112,6 +129,7 @@ function CategoryRow({ category, goalFromDB, onGoalSaved }) {
                 </button>
               )}
             </div>
+            {saveError && <p className="mt-1 text-xs font-medium text-rose-500" role="alert">{saveError}</p>}
           </div>
         </div>
 

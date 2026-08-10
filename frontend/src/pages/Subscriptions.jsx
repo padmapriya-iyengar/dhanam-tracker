@@ -404,7 +404,17 @@ export default function Subscriptions() {
                       {record.subCategoryId ? ` / ${record.subCategoryId.name}` : ''}
                     </p>
                   </div>
-                  <div className="flex flex-shrink-0 items-center gap-2"><p className="font-bold text-rose-600"><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(record.amount)}</p><ChevronDown size={16} className={`text-slate-400 transition-transform ${expandedSubscriptionId === record._id ? 'rotate-180' : ''}`} /></div>
+                  <div className="flex flex-shrink-0 items-center gap-2">
+                    <div className="flex flex-col items-end gap-1">
+                      <p className={`font-bold ${created ? 'text-emerald-600' : 'text-rose-600'}`}><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(record.amount)}</p>
+                      {created ? (
+                        <span className="badge inline-flex items-center gap-1 bg-emerald-50 text-[10px] text-emerald-700"><CheckCircle2 size={11} /> Paid</span>
+                      ) : (
+                        <span className="badge inline-flex items-center gap-1 bg-amber-50 text-[10px] text-amber-700"><Clock3 size={11} /> Pending</span>
+                      )}
+                    </div>
+                    <ChevronDown size={16} className={`text-slate-400 transition-transform ${expandedSubscriptionId === record._id ? 'rotate-180' : ''}`} />
+                  </div>
                 </button>
 
                 {expandedSubscriptionId === record._id && <>
@@ -419,7 +429,7 @@ export default function Subscriptions() {
                   </div>
                   {created ? (
                     <span className="badge bg-emerald-50 text-emerald-700 flex items-center gap-1">
-                      <CheckCircle2 size={12} /> Created
+                      <CheckCircle2 size={12} /> Paid
                     </span>
                   ) : (
                     <button className="btn-primary justify-center py-2 px-3 sm:w-auto" onClick={() => generateExpense(record)} disabled={generatingId === record._id}>
@@ -481,7 +491,7 @@ export default function Subscriptions() {
                       </td>
                       <td className="px-4 py-3">
                         {created ? (
-                          <span className="badge inline-flex items-center gap-1 bg-emerald-50 text-emerald-700"><CheckCircle2 size={12} /> Created</span>
+                          <span className="badge inline-flex items-center gap-1 bg-emerald-50 text-emerald-700"><CheckCircle2 size={12} /> Paid</span>
                         ) : (
                           <span className="badge bg-amber-50 text-amber-700">Pending</span>
                         )}

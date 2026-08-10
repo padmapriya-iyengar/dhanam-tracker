@@ -16,7 +16,7 @@ const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f97316', '#ec4899', '#f59e0b'
 const MONTH_OPTIONS = [3, 6, 12];
 const emptyForm = {
   name: '', bankName: '', memberId: '', lastFourDigits: '',
-  cycleStartDay: 15, cycleEndDay: 14, paymentDueDay: 5, color: '#6366f1',
+  creditLimit: '', cycleStartDay: 15, cycleEndDay: 14, paymentDueDay: 5, color: '#6366f1',
 };
 const emptyStatementForm = {
   openingBalance: '', fees: '', interest: '', refunds: '', statementAmount: '', notes: '',
@@ -123,6 +123,7 @@ export default function CreditCards() {
       bankName: card.bankName,
       memberId: card.memberId._id,
       lastFourDigits: card.lastFourDigits || '',
+      creditLimit: card.creditLimit ?? '',
       cycleStartDay: card.cycleStartDay || ((card.cycleEndDay || card.statementDay || 14) === 31 ? 1 : (card.cycleEndDay || card.statementDay || 14) + 1),
       cycleEndDay: card.cycleEndDay || card.statementDay || 14,
       paymentDueDay: card.paymentDueDay || 5,
@@ -263,6 +264,10 @@ export default function CreditCards() {
             <label htmlFor="cc-wizard-name" className="label">Card Name / Type *</label>
             <input id="cc-wizard-name" type="text" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required placeholder="e.g. Noon Credit Card" />
           </div>
+          <div>
+            <label htmlFor="cc-wizard-limit" className="label">Card Limit</label>
+            <input id="cc-wizard-limit" type="number" inputMode="decimal" min={0} step="0.01" className="input" value={form.creditLimit} onChange={(e) => setForm({ ...form, creditLimit: e.target.value })} placeholder="e.g. 25000" />
+          </div>
         </div>
       );
     }
@@ -328,6 +333,7 @@ export default function CreditCards() {
           <div className="flex justify-between gap-3 py-1"><span>Card</span><strong className="text-right text-slate-800">{form.name}</strong></div>
           <div className="flex justify-between gap-3 py-1"><span>Owner</span><strong className="text-right text-slate-800">{selectedMember?.name || '-'}</strong></div>
           <div className="flex justify-between gap-3 py-1"><span>Last 4</span><strong className="text-right text-slate-800">{form.lastFourDigits || '-'}</strong></div>
+          <div className="flex justify-between gap-3 py-1"><span>Card limit</span><strong className="text-right text-slate-800">{form.creditLimit === '' ? 'Not set' : <><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(Number(form.creditLimit))}</>}</strong></div>
           <div className="flex justify-between gap-3 py-1"><span>Cycle</span><strong className="text-right text-slate-800">{form.cycleStartDay}-{form.cycleEndDay}</strong></div>
           <div className="flex justify-between gap-3 py-1"><span>Due day</span><strong className="text-right text-slate-800">{form.paymentDueDay}</strong></div>
         </div>
@@ -375,12 +381,12 @@ export default function CreditCards() {
       {summary.length > 0 && (
         <CollapsibleSection storageKey="credit-cards-active-cards" title="Active cards" subtitle="Current statement-cycle position for every card" icon={CreditCard} summary={`${summary.length} cards · Outstanding ${fmt(outstandingTotal)}`} defaultOpen>
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(7rem,0.8fr)_2rem] gap-4 border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:grid">
-            <span>Card</span><span>Owner</span><span>Cycle</span><span className="text-right">Pending</span><span />
+          <div className="hidden grid-cols-[minmax(0,1.7fr)_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(7rem,0.75fr)_minmax(8rem,0.85fr)_2rem] gap-4 border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400 md:grid">
+            <span>Card</span><span>Owner</span><span>Cycle</span><span className="text-right">Pending</span><span className="text-right">Available limit</span><span />
           </div>
           {summary.map((card) => (
             <div key={card._id} className="border-b border-slate-100 last:border-b-0">
-              <button type="button" onClick={() => setExpandedCardId((current) => current === card._id ? null : card._id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-100 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(7rem,0.8fr)_2rem] md:gap-4">
+              <button type="button" onClick={() => setExpandedCardId((current) => current === card._id ? null : card._id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-100 md:grid-cols-[minmax(0,1.7fr)_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(7rem,0.75fr)_minmax(8rem,0.85fr)_2rem] md:gap-4">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: card.color + '20' }}>
                     <CreditCard size={16} style={{ color: card.color }} />
@@ -393,14 +399,16 @@ export default function CreditCards() {
                 <div className="hidden min-w-0 items-center gap-2 text-sm text-slate-500 md:flex"><span className="h-2 w-2 rounded-full" style={{ background: card.memberId?.color }} /><span className="truncate">{card.memberId?.name}</span></div>
                 <div className="hidden min-w-0 md:block"><p className="truncate text-sm text-slate-600">{card.cycleLabel || 'Current cycle'}</p><p className="text-xs text-slate-400">Due day {card.paymentDueDay || 5}</p></div>
                 <div className="flex items-center justify-end gap-2 text-right"><div><p className={`font-bold ${(card.cycleOutstanding || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.cycleOutstanding || 0)}</p><p className="text-xs text-slate-400 md:hidden">Pending</p></div><ChevronDown size={16} className={`text-slate-400 transition-transform md:hidden ${expandedCardId === card._id ? 'rotate-180' : ''}`} /></div>
+                <div className="hidden text-right md:block">{card.availableLimit === null || card.availableLimit === undefined ? <span className="text-sm text-slate-400">Not set</span> : <p className={`font-bold ${card.availableLimit < 0 ? 'text-rose-600' : 'text-emerald-600'}`}><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.availableLimit)}</p>}</div>
                 <ChevronDown size={16} className={`hidden text-slate-400 transition-transform md:block ${expandedCardId === card._id ? 'rotate-180' : ''}`} />
               </button>
               {expandedCardId === card._id && (
                 <div className="border-t border-slate-100 bg-slate-50/60 px-4 py-3">
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <div><p className="text-xs text-slate-400">Spend</p><p className="font-bold text-violet-700"><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.cyclePurchases || 0)}</p><p className="text-xs text-slate-400">{card.cycleTransactionCount || 0} txn{card.cycleTransactionCount !== 1 ? 's' : ''}</p></div>
                     <div><p className="text-xs text-slate-400">Paid</p><p className="font-semibold text-emerald-600"><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.cyclePayments || 0)}</p><p className="text-xs text-slate-400">Matched statement</p></div>
                     <div><p className="text-xs text-slate-400">Card</p><p className="truncate font-medium text-slate-700">{card.lastFourDigits ? `•••• ${card.lastFourDigits}` : 'No digits'}</p><p className="text-xs text-slate-400">Cycle {card.cycleStartDay || ((card.cycleEndDay || card.statementDay || 14) === 31 ? 1 : (card.cycleEndDay || card.statementDay || 14) + 1)}–{card.cycleEndDay || card.statementDay || 14}</p></div>
+                    <div><p className="text-xs text-slate-400">Available limit</p><p className={`font-bold ${card.availableLimit !== null && card.availableLimit < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{card.availableLimit === null || card.availableLimit === undefined ? 'Not set' : <><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.availableLimit)}</>}</p><p className="text-xs text-slate-400">{card.creditLimit === null || card.creditLimit === undefined ? 'Edit card to set limit' : `Limit ${fmt(card.creditLimit)}`}</p></div>
                   </div>
                   <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3">
                     <button type="button" onClick={() => openEdit(card)} className="btn-secondary px-3 py-1.5 text-xs"><Edit2 size={13} /> Edit</button>
@@ -1040,6 +1048,12 @@ export default function CreditCards() {
             <input id="cc-name" type="text" className="input" value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               required placeholder="e.g. Platinum Credit Card" />
+          </div>
+          <div>
+            <label htmlFor="cc-limit" className="label">Card Limit</label>
+            <input id="cc-limit" type="number" inputMode="decimal" min={0} step="0.01" className="input" value={form.creditLimit}
+              onChange={(e) => setForm({ ...form, creditLimit: e.target.value })}
+              placeholder="e.g. 25000" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

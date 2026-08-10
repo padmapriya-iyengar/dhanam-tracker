@@ -2,6 +2,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const User = require('./models/User');
 const CategoryGoal = require('./models/CategoryGoal');
+const ensureCategoryGoalIndexes = require('./services/ensureCategoryGoalIndexes');
 
 async function migrateSecurity() {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
@@ -15,12 +16,7 @@ async function migrateSecurity() {
   }
   if (legacyGoals) await CategoryGoal.updateMany({ userId: { $exists: false } }, { userId: owner._id });
 
-  try {
-    await CategoryGoal.collection.dropIndex('categoryId_1');
-  } catch (error) {
-    if (error.codeName !== 'IndexNotFound') throw error;
-  }
-  await CategoryGoal.collection.createIndex({ userId: 1, categoryId: 1 }, { unique: true });
+  await ensureCategoryGoalIndexes();
   console.log(`Security migration complete; assigned ${legacyGoals} legacy category goal(s).`);
   await mongoose.disconnect();
 }
