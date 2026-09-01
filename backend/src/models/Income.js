@@ -17,7 +17,7 @@ const incomeSchema = new mongoose.Schema(
     fundingOverride: { type: Boolean, default: false },
     savingsAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'SavingsAccount', default: null },
     imported: { type: Boolean, default: false },
-    clientMutationId: { type: String, trim: true, default: null },
+    clientMutationId: { type: String, trim: true },
   },
   { timestamps: true }
 );
@@ -26,6 +26,6 @@ incomeSchema.index({ date: -1 });
 incomeSchema.index({ month: 1, year: 1 });
 incomeSchema.index({ userId: 1, fundingYear: 1, fundingMonth: 1 });
 incomeSchema.index({ userId: 1, memberId: 1 });
-incomeSchema.index({ userId: 1, clientMutationId: 1 }, { unique: true, sparse: true });
+incomeSchema.index({ userId: 1, clientMutationId: 1 }, { unique: true, partialFilterExpression: { clientMutationId: { $type: 'string' } } });
 
 module.exports = mongoose.model('Income', incomeSchema);

@@ -54,6 +54,7 @@ function safeUser(user) {
     color: user.color,
     currency: user.currency || 'AED',
     locale: user.locale || 'en-AE',
+    role: user.role || 'user',
     isDemo: user.isDemo,
     onboardingCompleted: user.isDemo ? true : Boolean(user.onboardingCompleted),
     hasPassword: Boolean(user.passwordHash && user.passwordSalt),
@@ -162,8 +163,13 @@ router.post('/google/link', currentUser, async (req, res) => {
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email: String(email || '').toLowerCase(), isActive: true });
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail, isActive: true });
     if (!user || !password || !verifyPassword(password, user)) {
+      if (process.env.NODE_ENV !== 'production') {
+        if (!user) return res.status(401).json({ error: `No active local account exists for ${normalizedEmail || 'that email'}` });
+        return res.status(401).json({ error: 'The password does not match this local account' });
+      }
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 

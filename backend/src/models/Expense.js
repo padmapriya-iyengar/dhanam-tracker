@@ -27,7 +27,7 @@ const expenseSchema = new mongoose.Schema(
     affectsCurrentBalance: { type: Boolean, default: true },
     notes: { type: String, trim: true },
     imported: { type: Boolean, default: false },
-    clientMutationId: { type: String, trim: true, default: null },
+    clientMutationId: { type: String, trim: true },
   },
   { timestamps: true }
 );
@@ -37,6 +37,6 @@ expenseSchema.index({ month: 1, year: 1 });
 expenseSchema.index({ userId: 1, planningYear: 1, planningMonth: 1 });
 expenseSchema.index({ userId: 1, memberId: 1 });
 expenseSchema.index({ categoryId: 1 });
-expenseSchema.index({ userId: 1, clientMutationId: 1 }, { unique: true, sparse: true });
+expenseSchema.index({ userId: 1, clientMutationId: 1 }, { unique: true, partialFilterExpression: { clientMutationId: { $type: 'string' } } });
 
 module.exports = mongoose.model('Expense', expenseSchema);

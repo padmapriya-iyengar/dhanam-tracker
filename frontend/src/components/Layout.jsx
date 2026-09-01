@@ -6,6 +6,7 @@ import ChatAssistant from './ChatAssistant';
 import LoadingSpinner from './LoadingSpinner';
 import { useApp } from '../context/AppContext';
 import Login from '../pages/Login';
+import PageViewTracker from './PageViewTracker';
 
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -16,6 +17,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-slate-50">
+      <PageViewTracker />
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <div className="lg:ml-60 flex flex-col min-h-screen">

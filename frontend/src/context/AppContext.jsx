@@ -51,7 +51,7 @@ export function AppProvider({ children }) {
     }).finally(() => setLoading(false));
   }, []);
 
-  const login = async ({ email, password }) => establishSession((await authApi.login({ email, password, deviceName: 'Web browser', platform: 'web' })).data);
+  const login = async ({ email, password }) => establishSession((await authApi.login({ email: email.trim(), password, deviceName: 'Web browser', platform: 'web' })).data);
   const selectHousehold = (id) => {
     setHouseholdId(id);
     setActiveHouseholdId(id);

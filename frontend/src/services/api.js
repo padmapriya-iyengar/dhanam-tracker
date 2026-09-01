@@ -93,6 +93,15 @@ export const insightsApi = {
   generate: () => api.post('/insights'),
 };
 
+export const analyticsApi = {
+  recordPageView: (path) => api.post('/analytics/page-view', { path }),
+  getPages: (days = 30) => api.get('/analytics/pages', { params: { days } }),
+};
+
+export const monthlyStatementApi = {
+  get: (params) => api.get('/monthly-statement', { params }),
+};
+
 export const messageImportApi = {
   analyze: (message) => api.post('/message-import/analyze', { message }),
   feedback: (data) => api.post('/message-import/feedback', data),

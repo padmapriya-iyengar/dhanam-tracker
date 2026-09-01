@@ -25,7 +25,7 @@ const transferSchema = new mongoose.Schema(
     description: { type: String, trim: true },
     notes: { type: String, trim: true },
     imported: { type: Boolean, default: false },
-    clientMutationId: { type: String, trim: true, default: null },
+    clientMutationId: { type: String, trim: true },
   },
   { timestamps: true }
 );
@@ -34,6 +34,6 @@ transferSchema.index({ userId: 1, date: -1 });
 transferSchema.index({ userId: 1, month: 1, year: 1 });
 transferSchema.index({ userId: 1, planningYear: 1, planningMonth: 1, budgetTreatment: 1 });
 transferSchema.index({ userId: 1, toCreditCardId: 1 });
-transferSchema.index({ userId: 1, clientMutationId: 1 }, { unique: true, sparse: true });
+transferSchema.index({ userId: 1, clientMutationId: 1 }, { unique: true, partialFilterExpression: { clientMutationId: { $type: 'string' } } });
 
 module.exports = mongoose.model('Transfer', transferSchema);

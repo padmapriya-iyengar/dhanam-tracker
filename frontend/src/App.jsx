@@ -19,10 +19,15 @@ const Transfers = lazy(() => import('./pages/Transfers'));
 const Users = lazy(() => import('./pages/Users'));
 const AccountOverview = lazy(() => import('./pages/AccountOverview'));
 const MessageImport = lazy(() => import('./pages/MessageImport'));
+const MonthlyStatement = lazy(() => import('./pages/MonthlyStatement'));
+const Analytics = lazy(() => import('./pages/Analytics'));
 
 export default function App() {
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
+    <BrowserRouter
+      basename={import.meta.env.BASE_URL}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <ThemeProvider>
         <AppProvider>
           <Suspense fallback={<LoadingSpinner />}>
@@ -34,6 +39,7 @@ export default function App() {
               <Route path="subscriptions" element={<Subscriptions />} />
               <Route path="categories" element={<Categories />} />
               <Route path="reports" element={<Reports />} />
+              <Route path="monthly-statement" element={<MonthlyStatement />} />
               <Route path="insights" element={<Insights />} />
               <Route path="message-import" element={<MessageImport />} />
               <Route path="savings" element={<Savings />} />
@@ -42,6 +48,7 @@ export default function App() {
               <Route path="accounts" element={<AccountOverview />} />
               <Route path="members" element={<Members />} />
               <Route path="users" element={<Users />} />
+              <Route path="analytics" element={<Analytics />} />
               </Route>
             </Routes>
           </Suspense>

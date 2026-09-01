@@ -1,4 +1,4 @@
-import { ArrowRightLeft, BarChart2, BellRing, Building2, ChevronDown, CreditCard, Home, Landmark, Lightbulb, LogOut, Monitor, Moon, ShoppingCart, Sun, Tag, TrendingUp, UserCog, Users, WalletCards, X } from 'lucide-react';
+import { Activity, ArrowRightLeft, BarChart2, BellRing, Building2, ChevronDown, CreditCard, FileText, Home, Landmark, Lightbulb, LogOut, Monitor, Moon, ShoppingCart, Sun, Tag, TrendingUp, UserCog, Users, WalletCards, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
@@ -34,9 +34,10 @@ const navGroups = [
     id: 'insights',
     label: 'Planning & Insights',
     icon: BarChart2,
-    routes: ['/reports', '/insights'],
+    routes: ['/reports', '/monthly-statement', '/insights'],
     items: [
       { to: '/reports', icon: BarChart2, label: 'Reports' },
+      { to: '/monthly-statement', icon: FileText, label: 'Monthly Statement' },
       { to: '/insights', icon: Lightbulb, label: 'AI Insights' },
     ],
   },
@@ -44,11 +45,12 @@ const navGroups = [
     id: 'manage',
     label: 'Manage',
     icon: UserCog,
-    routes: ['/categories', '/members', '/users'],
+    routes: ['/categories', '/members', '/users', '/analytics'],
     items: [
       { to: '/categories', icon: Tag, label: 'Categories' },
       { to: '/members', icon: Users, label: 'Members' },
       { to: '/users', icon: UserCog, label: 'Collaborators' },
+      { to: '/analytics', icon: Activity, label: 'Site Analytics', adminOnly: true },
     ],
   },
 ];
@@ -142,7 +144,7 @@ export default function Sidebar({ isOpen, onClose }) {
               const GroupIcon = group.icon;
               const expanded = openGroup === group.id;
               const active = group.routes.some((route) => location.pathname === route || location.pathname.startsWith(`${route}/`));
-              const items = currentUser?.isDemo ? group.items.filter((item) => item.to !== '/users') : group.items;
+              const items = group.items.filter((item) => (!currentUser?.isDemo || item.to !== '/users') && (!item.adminOnly || currentUser?.role === 'admin'));
               return (
                 <section key={group.id}>
                   <button

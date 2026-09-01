@@ -6,6 +6,7 @@ const { backfillExistingDataToDefaultUser, currentUser, requireAdmin, householdS
 const ensureHouseholds = require('./migrateHouseholds');
 const seedDemoData = require('./seedDemoData');
 const ensureCategoryGoalIndexes = require('./services/ensureCategoryGoalIndexes');
+const ensureClientMutationIndexes = require('./services/ensureClientMutationIndexes');
 
 const app = express();
 const production = process.env.NODE_ENV === 'production';
@@ -68,6 +69,7 @@ app.use('/api/auth/login', (req, res, next) => {
 
 // Routes
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/analytics', currentUser, require('./routes/analytics'));
 app.use('/api/households', currentUser, require('./routes/households'));
 app.use('/api/users', currentUser, requireAdmin, require('./routes/users'));
 const financial = [currentUser, householdScope];
@@ -76,6 +78,7 @@ app.use('/api/categories', financial, require('./routes/categories'));
 app.use('/api/income', financial, require('./routes/income'));
 app.use('/api/expenses', financial, require('./routes/expenses'));
 app.use('/api/reports', financial, require('./routes/reports'));
+app.use('/api/monthly-statement', financial, require('./routes/monthly-statement'));
 app.use('/api/insights', financial, require('./routes/insights'));
 app.use('/api/message-import', financial, require('./routes/message-import'));
 app.use('/api/chat', financial, require('./routes/chat'));
@@ -99,12 +102,14 @@ app.use((error, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/dhanam-tracker';
+const MONGODB_URI = process.env.MONGODB_URI;
+if (!MONGODB_URI) throw new Error('MONGODB_URI is required');
 
 mongoose
   .connect(MONGODB_URI)
   .then(async () => {
     console.log('Connected to MongoDB');
+    await ensureClientMutationIndexes();
     if (!production || process.env.ENABLE_BOOTSTRAP_USERS === 'true') {
       await backfillExistingDataToDefaultUser();
       await seedDemoData();

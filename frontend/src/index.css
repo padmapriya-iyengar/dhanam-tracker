@@ -361,3 +361,20 @@ html.dark input[type='color'] {
 html.dark ::-webkit-scrollbar-track { background: #111827; }
 html.dark ::-webkit-scrollbar-thumb { background: #3c475f; }
 html.dark ::-webkit-scrollbar-thumb:hover { background: #56627a; }
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  html, body { background: white !important; color: #0f172a !important; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  aside, .no-print, body > div > div > header, .fixed.bottom-0, .fixed.bottom-4 { display: none !important; }
+  .lg\:ml-60 { margin-left: 0 !important; }
+  main { padding: 0 !important; }
+  main > div { max-width: none !important; }
+  .monthly-statement { gap: 14px !important; }
+  .statement-title { display: block !important; }
+  .statement-collapsible-content { display: block !important; margin-top: 10px !important; }
+  .statement-day-content { display: block !important; }
+  .statement-print-heading { display: flex !important; }
+  .statement-day { break-inside: avoid; box-shadow: none !important; }
+  .monthly-statement .card { break-inside: avoid; box-shadow: none !important; }
+}
