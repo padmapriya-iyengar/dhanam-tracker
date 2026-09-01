@@ -14,7 +14,7 @@ async function sendInvitation(email, token, householdName) {
   const url = process.env.PUBLIC_APP_URL
     ? `${process.env.PUBLIC_APP_URL.replace(/\/$/, '')}?action=accept-invite&token=${encodeURIComponent(token)}`
     : `dhanam://accept-invite?token=${encodeURIComponent(token)}`;
-  const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [email], subject: `Join ${householdName} on Pivio`, text: `You were invited to collaborate on ${householdName}. Accept the invitation: ${url}` }) });
+  const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [email], subject: `Join ${householdName} on PockIt`, text: `You were invited to collaborate on ${householdName}. Accept the invitation: ${url}` }) });
   if (!response.ok) throw new Error('Invitation email delivery failed');
 }
 const publicMembership = (membership) => ({

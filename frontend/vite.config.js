@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const frontendDir = dirname(fileURLToPath(import.meta.url));
 const guideDir = resolve(frontendDir, '../guide');
-const guideOutputDir = resolve(frontendDir, 'dist/pivio/guide');
+const guideOutputDir = resolve(frontendDir, 'dist/pockit/guide');
 const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -18,17 +18,17 @@ const mimeTypes = {
 
 function staticGuide() {
   return {
-    name: 'pivio-static-guide',
+    name: 'pockit-static-guide',
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         const pathname = decodeURIComponent((request.url || '').split('?')[0]);
-        if (pathname === '/guide' || pathname === '/guide/' || pathname === '/pivio/guide') {
+        if (pathname === '/guide' || pathname === '/guide/' || pathname === '/pockit/guide') {
           response.statusCode = 302;
-          response.setHeader('Location', '/pivio/guide/');
+          response.setHeader('Location', '/pockit/guide/');
           response.end();
           return;
         }
-        const prefix = '/pivio/guide/';
+        const prefix = '/pockit/guide/';
         if (!pathname.startsWith(prefix)) return next();
         const requested = pathname.slice(prefix.length) || 'index.html';
         const candidate = normalize(resolve(guideDir, requested));
@@ -45,9 +45,9 @@ function staticGuide() {
 }
 
 export default defineConfig({
-  base: '/pivio/',
+  base: '/pockit/',
   build: {
-    outDir: 'dist/pivio',
+    outDir: 'dist/pockit',
     emptyOutDir: true,
     rollupOptions: {
       output: {
@@ -62,10 +62,10 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
-      '/pivio/api': {
+      '/pockit/api': {
         target: 'http://localhost:5000',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/pivio/, ''),
+        rewrite: (path) => path.replace(/^\/pockit/, ''),
       },
     },
   },

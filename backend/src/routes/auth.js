@@ -81,7 +81,7 @@ router.post('/signup', async (req, res) => {
     }
     const raw = await issueAuthToken(user, 'verify_email');
     const url = publicAuthUrl('verify-email', raw);
-    await sendTransactionalEmail({ to: email, subject: 'Verify your Pivio email', text: `Verify your email to continue: ${url}` });
+    await sendTransactionalEmail({ to: email, subject: 'Verify your PockIt email', text: `Verify your email to continue: ${url}` });
     if (user.emailVerifiedAt && !invitation) await ensurePersonalHousehold(user);
     res.status(201).json({ message: user.emailVerifiedAt ? 'Account created' : 'Check your email to verify your account', verified: Boolean(user.emailVerifiedAt), ...(process.env.NODE_ENV === 'production' ? {} : { verificationToken: raw }) });
   } catch (error) { res.status(500).json({ error: error.message }); }
@@ -101,7 +101,7 @@ router.post('/forgot-password', async (req, res) => {
   if (user) {
     const raw = await issueAuthToken(user, 'reset_password');
     const url = publicAuthUrl('reset-password', raw);
-    await sendTransactionalEmail({ to: user.email, subject: 'Reset your Pivio password', text: `Reset your password: ${url}` });
+    await sendTransactionalEmail({ to: user.email, subject: 'Reset your PockIt password', text: `Reset your password: ${url}` });
   }
   res.json({ message: 'If that email exists, a reset link has been sent' });
 });
@@ -152,7 +152,7 @@ router.post('/google/link', currentUser, async (req, res) => {
     const audiences = (process.env.GOOGLE_CLIENT_IDS || '').split(',').map((value) => value.trim()).filter(Boolean);
     const ticket = await googleClient.verifyIdToken({ idToken: String(req.body.idToken || ''), audience: audiences });
     const profile = ticket.getPayload();
-    if (!profile?.sub || !profile.email_verified || profile.email?.toLowerCase() !== req.user.email) return res.status(400).json({ error: 'Google account must use your verified Pivio email' });
+    if (!profile?.sub || !profile.email_verified || profile.email?.toLowerCase() !== req.user.email) return res.status(400).json({ error: 'Google account must use your verified PockIt email' });
     const existing = await AuthIdentity.findOne({ provider: 'google', subject: profile.sub });
     if (existing && String(existing.userId) !== String(req.user._id)) return res.status(409).json({ error: 'This Google identity is already linked elsewhere' });
     await AuthIdentity.updateOne({ userId: req.user._id, provider: 'google' }, { userId: req.user._id, provider: 'google', subject: profile.sub, email: profile.email }, { upsert: true });

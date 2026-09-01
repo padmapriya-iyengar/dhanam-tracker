@@ -12,7 +12,7 @@ const suggestions = [
 
 const welcomeMessage = {
   role: 'assistant',
-  content: 'Ask me about expenses, card budgets, balances, recoveries, or month comparisons. I will calculate from your Pivio data.',
+  content: 'Ask me about expenses, card budgets, balances, recoveries, or month comparisons. I will calculate from your PockIt data.',
 };
 
 export default function ChatAssistant() {
@@ -80,7 +80,7 @@ export default function ChatAssistant() {
           className="fixed bottom-4 right-4 z-30 inline-flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 hover:bg-indigo-700 active:bg-indigo-800"
         >
           <MessageCircle size={18} />
-          <span className="hidden sm:inline">Ask Pivio</span>
+          <span className="hidden sm:inline">Ask PockIt</span>
         </button>
       )}
 
@@ -92,7 +92,7 @@ export default function ChatAssistant() {
                 <Bot size={19} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="font-semibold text-slate-800">Pivio Assistant</p>
+                <p className="font-semibold text-slate-800">PockIt Assistant</p>
                 <p className="truncate text-xs text-slate-400">Read-only answers from your finance data</p>
               </div>
               <button

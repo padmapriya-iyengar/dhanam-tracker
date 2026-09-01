@@ -213,7 +213,7 @@ export default function Dashboard() {
 
       <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
         <p className="text-sm font-semibold text-slate-700">Personal record keeping</p>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">Pivio is a personal record-keeping application. It does not provide banking, payment processing, lending, investment, or money transfer services.</p>
+        <p className="mt-1 text-xs leading-relaxed text-slate-500">PockIt is a personal record-keeping application. It does not provide banking, payment processing, lending, investment, or money transfer services.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">

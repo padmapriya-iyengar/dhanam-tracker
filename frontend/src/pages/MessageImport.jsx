@@ -84,8 +84,8 @@ export default function MessageImport() {
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-indigo-500">AI-assisted entry</p>
         <h1 className="text-2xl font-bold text-slate-800 mt-1">Import transaction text</h1>
-        <p className="text-sm text-slate-500 mt-1">Paste a transaction notification or payment message. Pivio will prepare a draft; nothing is saved without your confirmation.</p>
-        <p className="text-xs leading-relaxed text-slate-400 mt-2">Pivio only processes text that you manually paste or explicitly share. No SMS messages are automatically read. No bank accounts are accessed.</p>
+        <p className="text-sm text-slate-500 mt-1">Paste a transaction notification or payment message. PockIt will prepare a draft; nothing is saved without your confirmation.</p>
+        <p className="text-xs leading-relaxed text-slate-400 mt-2">PockIt only processes text that you manually paste or explicitly share. No SMS messages are automatically read. No bank accounts are accessed.</p>
       </div>
 
       <section className="bg-white border border-slate-100 rounded-xl shadow-sm p-4 sm:p-5">

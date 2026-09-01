@@ -1,4 +1,4 @@
-# Pivio static guide
+# PockIt static guide
 
 This folder is a dependency-free static website.
 
@@ -6,14 +6,14 @@ This folder is a dependency-free static website.
 
 Copy the complete `guide` directory to the web server so these URLs resolve without authentication:
 
-- `https://joshikiran.com/pivio/guide/`
-- `https://joshikiran.com/pivio/guide/delete-account.html`
-- `https://joshikiran.com/pivio/guide/privacy.html`
+- `https://joshikiran.com/pockit/guide/`
+- `https://joshikiran.com/pockit/guide/delete-account.html`
+- `https://joshikiran.com/pockit/guide/privacy.html`
 
-For an Apache deployment whose document root already contains `pivio`, copy this directory to:
+For an Apache deployment whose document root already contains `pockit`, copy this directory to:
 
 ```text
-<document-root>/pivio/guide/
+<document-root>/pockit/guide/
 ```
 
 No build command is required.
