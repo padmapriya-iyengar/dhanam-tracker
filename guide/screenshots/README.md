@@ -1,4 +1,4 @@
-# Dhanam guide screenshots
+# Pivio guide screenshots
 
 Place privacy-safe WebP screenshots in this directory using the filenames listed in `../index.html`.
 

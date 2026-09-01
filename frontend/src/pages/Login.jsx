@@ -76,7 +76,7 @@ export default function Login() {
   return <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4 py-8">
     <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(5,150,105,0.2),_transparent_38%),radial-gradient(circle_at_bottom_right,_rgba(13,148,136,0.16),_transparent_38%)]" />
     <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-white/20 p-5 sm:p-7">
-      <div className="flex items-center gap-3 mb-6"><div className="w-11 h-11 bg-emerald-600 rounded-xl flex items-center justify-center text-white"><Wallet size={22} /></div><div><h1 className="text-xl font-bold text-slate-800">Dhanam Tracker</h1><p className="text-sm text-slate-500">{titles[mode]}</p></div></div>
+      <div className="flex items-center gap-3 mb-6"><div className="w-11 h-11 bg-emerald-600 rounded-xl flex items-center justify-center text-white"><Wallet size={22} /></div><div><h1 className="text-xl font-bold text-slate-800">Pivio</h1><p className="text-sm text-slate-500">{titles[mode]}</p></div></div>
       <form onSubmit={submit} className="space-y-4">
         {error && <p role="alert" className="text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">{error}</p>}
         {message && <p className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">{message}</p>}

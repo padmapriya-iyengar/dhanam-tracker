@@ -102,7 +102,7 @@ async function buildCustomReportImage({ report, period, params, currency }) {
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(0, 0, REPORT_IMAGE_WIDTH, height);
 
-  drawText(ctx, 'Dhanam Custom Sub-Category Report', 40, 42, { size: 28, weight: 800, color: '#0f172a' });
+  drawText(ctx, 'Pivio Custom Sub-Category Report', 40, 42, { size: 28, weight: 800, color: '#0f172a' });
   drawText(ctx, periodLabel(period, params), 40, 70, { size: 16, weight: 600, color: '#64748b' });
   drawText(ctx, `Generated ${format(new Date(), 'dd MMM yyyy, hh:mm a')}`, REPORT_IMAGE_WIDTH - 40, 70, {
     size: 14, weight: 600, color: '#94a3b8', align: 'right',
@@ -263,12 +263,12 @@ export default function Reports() {
       const blob = await buildCustomReportImage({ report: customReport, period, params, currency });
       if (!blob) throw new Error('Could not create report image');
 
-      const fileName = `dhanam-custom-report-${format(new Date(), 'yyyy-MM-dd-HHmm')}.png`;
+      const fileName = `pivio-custom-report-${format(new Date(), 'yyyy-MM-dd-HHmm')}.png`;
       const file = new File([blob], fileName, { type: 'image/png' });
       if (navigator.canShare?.({ files: [file] }) && navigator.share) {
         await navigator.share({
-          title: 'Dhanam Custom Report',
-          text: 'Dhanam custom sub-category report',
+          title: 'Pivio Custom Report',
+          text: 'Pivio custom sub-category report',
           files: [file],
         });
       } else {

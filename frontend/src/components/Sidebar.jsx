@@ -125,7 +125,7 @@ export default function Sidebar({ isOpen, onClose }) {
               </svg>
             </div>
             <div>
-              <p className="font-bold text-slate-800 text-base leading-tight">Dhanam</p>
+              <p className="font-bold text-slate-800 text-base leading-tight">Pivio</p>
               <p className="text-xs text-slate-400">Family Finance</p>
             </div>
           </div>
@@ -204,7 +204,7 @@ export default function Sidebar({ isOpen, onClose }) {
               </button>
             </div>
           )}
-          <p className="text-xs text-slate-400 text-center">Dhanam Tracker v1.0</p>
+          <p className="text-xs text-slate-400 text-center">Pivio v1.0</p>
         </div>
       </aside>
     </>

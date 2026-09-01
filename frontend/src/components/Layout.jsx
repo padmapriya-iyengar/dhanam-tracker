@@ -40,7 +40,7 @@ export default function Layout() {
                 <line x1="17" y1="12.6" x2="17" y2="14.2" stroke="white" strokeWidth="1.3"/>
               </svg>
             </div>
-            <span className="font-bold text-slate-800 text-base">Dhanam</span>
+            <span className="font-bold text-slate-800 text-base">Pivio</span>
           </div>
         </header>
 

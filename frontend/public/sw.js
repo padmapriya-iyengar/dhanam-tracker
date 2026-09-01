@@ -1,5 +1,5 @@
-const CACHE_NAME = 'dhanam-tracker-v1';
-const APP_ROOT = '/dhanam-tracker/';
+const CACHE_NAME = 'pivio-v1';
+const APP_ROOT = '/pivio/';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.add(APP_ROOT)));

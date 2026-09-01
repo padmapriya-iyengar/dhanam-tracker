@@ -1,4 +1,4 @@
-# Dhanam Tracker static guide
+# Pivio static guide
 
 This folder is a dependency-free static website.
 
@@ -6,14 +6,14 @@ This folder is a dependency-free static website.
 
 Copy the complete `guide` directory to the web server so these URLs resolve without authentication:
 
-- `https://joshikiran.com/dhanam-tracker/guide/`
-- `https://joshikiran.com/dhanam-tracker/guide/delete-account.html`
-- `https://joshikiran.com/dhanam-tracker/guide/privacy.html`
+- `https://joshikiran.com/pivio/guide/`
+- `https://joshikiran.com/pivio/guide/delete-account.html`
+- `https://joshikiran.com/pivio/guide/privacy.html`
 
-For an Apache deployment whose document root already contains `dhanam-tracker`, copy this directory to:
+For an Apache deployment whose document root already contains `pivio`, copy this directory to:
 
 ```text
-<document-root>/dhanam-tracker/guide/
+<document-root>/pivio/guide/
 ```
 
 No build command is required.
