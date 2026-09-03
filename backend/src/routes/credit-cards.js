@@ -5,6 +5,7 @@ const CreditCardBudget = require('../models/CreditCardBudget');
 const CreditCardStatement = require('../models/CreditCardStatement');
 const Expense = require('../models/Expense');
 const Transfer = require('../models/Transfer');
+const { cardAccountPosition } = require('../services/cardPaymentAllocation');
 
 function daysInMonth(year, monthIndex) {
   return new Date(year, monthIndex + 1, 0).getDate();
@@ -521,29 +522,34 @@ router.get('/summary', async (req, res) => {
     const summary = await Promise.all(
       cards.map(async (card) => {
         const cycle = cycleFor(card);
-        const paymentWindow = statementPaymentWindow(card, cycle.cycleEnd);
-        const [purchase, payment] = await Promise.all([
+        const previousCycle = cycleFor(card, new Date(cycle.cycleStart.getTime() - 1));
+        const previousPaymentWindow = statementPaymentWindow(card, previousCycle.cycleEnd);
+        const [purchase, previousPurchase, previousPayment] = await Promise.all([
           purchaseTotal(req.user._id, card._id, cycle.cycleStart, cycle.cycleEnd),
-          paymentTotal(req.user._id, card._id, paymentWindow.paymentStart, paymentWindow.paymentEnd),
+          purchaseTotal(req.user._id, card._id, previousCycle.cycleStart, previousCycle.cycleEnd),
+          paymentTotal(req.user._id, card._id, previousPaymentWindow.paymentStart, new Date()),
         ]);
-        const payments = payment.payments;
-        const outstanding = Math.max(purchase.purchases - payments, 0);
+        const position = cardAccountPosition(previousPurchase.purchases, previousPayment.payments, purchase.purchases);
+        const outstanding = position.totalOutstanding;
         return {
           ...card.toObject(),
           cycleStart: cycle.cycleStart,
           cycleEnd: cycle.cycleEnd,
           cycleLabel: cycleLabel(cycle),
           cyclePurchases: purchase.purchases,
-          cyclePayments: payments,
+          cyclePayments: previousPayment.payments,
           cycleOutstanding: outstanding,
+          currentCycleOutstanding: position.currentOutstanding,
+          previousCycleLabel: cycleLabel(previousCycle),
+          previousStatementOutstanding: position.previousOutstanding,
           availableLimit: card.creditLimit === null || card.creditLimit === undefined ? null : card.creditLimit - outstanding,
           cycleTransactionCount: purchase.count,
-          cyclePaymentCount: payment.count,
+          cyclePaymentCount: previousPayment.count,
           // Compatibility aliases for the existing charts/totals while the card
           // summary UI consumes the explicit cycle fields above.
           totalThisMonth: purchase.purchases,
           countThisMonth: purchase.count,
-          paymentsAllTime: payments,
+          paymentsAllTime: previousPayment.payments,
           outstandingAllTime: outstanding,
         };
       })

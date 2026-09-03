@@ -358,7 +358,7 @@ export default function CreditCards() {
         <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
           <div className="mb-3">
             <p className="text-xs font-bold uppercase tracking-wide text-indigo-500">Overall across active statement cycles</p>
-            <p className="mt-0.5 text-xs text-slate-500">Each card is counted using its own current cycle dates.</p>
+            <p className="mt-0.5 text-xs text-slate-500">Pending includes current-cycle purchases plus any unpaid previous statement. Payments settle the previous statement first.</p>
           </div>
           <div className="grid grid-cols-1 divide-y divide-indigo-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="pb-2 sm:pb-0 sm:pr-4">
@@ -404,9 +404,10 @@ export default function CreditCards() {
               </button>
               {expandedCardId === card._id && (
                 <div className="border-t border-slate-100 bg-slate-50/60 px-4 py-3">
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <div><p className="text-xs text-slate-400">Spend</p><p className="font-bold text-violet-700"><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.cyclePurchases || 0)}</p><p className="text-xs text-slate-400">{card.cycleTransactionCount || 0} txn{card.cycleTransactionCount !== 1 ? 's' : ''}</p></div>
-                    <div><p className="text-xs text-slate-400">Paid</p><p className="font-semibold text-emerald-600"><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.cyclePayments || 0)}</p><p className="text-xs text-slate-400">Matched statement</p></div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                    <div><p className="text-xs text-slate-400">Current cycle spend</p><p className="font-bold text-violet-700"><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.cyclePurchases || 0)}</p><p className="text-xs text-slate-400">{card.cycleTransactionCount || 0} txn{card.cycleTransactionCount !== 1 ? 's' : ''}</p></div>
+                    <div><p className="text-xs text-slate-400">Previous statement remaining</p><p className={`font-bold ${(card.previousStatementOutstanding || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.previousStatementOutstanding || 0)}</p><p className="text-xs text-slate-400">{card.previousCycleLabel}</p></div>
+                    <div><p className="text-xs text-slate-400">Previous statement paid</p><p className="font-semibold text-emerald-600"><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.cyclePayments || 0)}</p><p className="text-xs text-slate-400">{card.cyclePaymentCount || 0} payment{card.cyclePaymentCount !== 1 ? 's' : ''}</p></div>
                     <div><p className="text-xs text-slate-400">Card</p><p className="truncate font-medium text-slate-700">{card.lastFourDigits ? `•••• ${card.lastFourDigits}` : 'No digits'}</p><p className="text-xs text-slate-400">Cycle {card.cycleStartDay || ((card.cycleEndDay || card.statementDay || 14) === 31 ? 1 : (card.cycleEndDay || card.statementDay || 14) + 1)}–{card.cycleEndDay || card.statementDay || 14}</p></div>
                     <div><p className="text-xs text-slate-400">Available limit</p><p className={`font-bold ${card.availableLimit !== null && card.availableLimit < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{card.availableLimit === null || card.availableLimit === undefined ? 'Not set' : <><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.availableLimit)}</>}</p><p className="text-xs text-slate-400">{card.creditLimit === null || card.creditLimit === undefined ? 'Edit card to set limit' : `Limit ${fmt(card.creditLimit)}`}</p></div>
                   </div>

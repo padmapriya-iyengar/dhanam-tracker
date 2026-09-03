@@ -168,7 +168,7 @@ export const getCurrencyCode = () => localStorage.getItem('dhanam.currency') || 
 export const fmt = (amount) => {
   const currency = getCurrencyCode();
   const locale = currency === 'INR' ? 'en-IN' : 'en-AE';
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(amount);
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
 };
 
 export default api;

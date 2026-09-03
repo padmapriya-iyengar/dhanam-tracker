@@ -4,7 +4,7 @@ const Income = require('../models/Income');
 const Transfer = require('../models/Transfer');
 const CreditCard = require('../models/CreditCard');
 const Subscription = require('../models/Subscription');
-const { allocateOpenCycleEvents } = require('./cardPaymentAllocation');
+const { allocateOpenCycleEvents, settledRemaining } = require('./cardPaymentAllocation');
 require('../models/Member');
 
 const amount = (rows) => rows.reduce((total, row) => total + Number(row.amount || 0), 0);
@@ -131,6 +131,14 @@ function upcomingCycle(card, anchor) {
   return { cycleStart, cycleEnd };
 }
 
+function latestClosedCycle(card, anchor, cutoff) {
+  let cycle = upcomingCycle(card, anchor);
+  if (!isCycleClosed(cycle.cycleEnd, cutoff)) {
+    cycle = upcomingCycle(card, new Date(cycle.cycleStart.getTime() - 1));
+  }
+  return isCycleClosed(cycle.cycleEnd, cutoff) ? cycle : null;
+}
+
 async function monthlyFunding(userId, month, year, memberId = null) {
   const member = memberId ? { memberId } : {};
   const previous = new Date(year, month - 2, 1);
@@ -203,15 +211,11 @@ async function monthlyFunding(userId, month, year, memberId = null) {
   const cycleAnchor = selectedIsCurrent ? now : new Date(year, month, 0, 12, 0, 0);
 
   for (const card of cards) {
-    let selectedCycle = upcomingCycle(card, cycleAnchor);
-    if (!isCycleClosed(selectedCycle.cycleEnd, paymentCutoff)) {
-      selectedCycle = upcomingCycle(card, new Date(selectedCycle.cycleStart.getTime() - 1));
-    }
-    const closesInSelectedMonth = selectedCycle.cycleEnd.getMonth() + 1 === month
-      && selectedCycle.cycleEnd.getFullYear() === year;
-    if (closesInSelectedMonth && isCycleClosed(selectedCycle.cycleEnd, paymentCutoff)) {
+    const selectedCycle = latestClosedCycle(card, cycleAnchor, paymentCutoff);
+    if (selectedCycle) {
       // The preceding cycle is used only to consume credits that belong to it;
-      // only the cycle closing in the selected month is returned to the UI.
+      // only the latest cycle closed by the dashboard cutoff is returned to the UI.
+      // Early in a month this may be a cycle that closed in the previous month.
       const precedingCycle = upcomingCycle(card, new Date(selectedCycle.cycleStart.getTime() - 1));
       const allocationCycles = [precedingCycle, selectedCycle];
       const cycleRows = [];
@@ -235,6 +239,7 @@ async function monthlyFunding(userId, month, year, memberId = null) {
         now
       );
       const selectedRow = allocatedRows[1];
+      selectedRow.remaining = settledRemaining(selectedRow.amount, selectedRow.paid);
       if (selectedRow.amount || selectedRow.paid) cardDues.push(selectedRow);
     }
 
@@ -260,6 +265,7 @@ module.exports.sameStatementCycle = sameStatementCycle;
 module.exports.cycleStartForEnd = cycleStartForEnd;
 module.exports.dueDateForCycle = dueDateForCycle;
 module.exports.isCycleClosed = isCycleClosed;
+module.exports.latestClosedCycle = latestClosedCycle;
 module.exports.projectedCardBill = projectedCardBill;
 module.exports.debitItemsForMethods = debitItemsForMethods;
 module.exports.cardPaymentDebitItems = cardPaymentDebitItems;

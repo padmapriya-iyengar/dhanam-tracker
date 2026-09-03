@@ -4,6 +4,8 @@ function allocateOpenCyclePayment(currentPayments, previousPurchases, previousPa
   return { previousOutstanding, appliedToCurrent };
 }
 
+const roundMoney = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+
 function allocateOpenCycleEvents(previousOutstanding, purchases, payments) {
   let previousRemaining = Math.max(Number(previousOutstanding || 0), 0);
   let currentOutstanding = 0;
@@ -28,4 +30,19 @@ function allocateOpenCycleEvents(previousOutstanding, purchases, payments) {
   return { previousRemaining, currentOutstanding, appliedToCurrent };
 }
 
-module.exports = { allocateOpenCycleEvents, allocateOpenCyclePayment };
+function settledRemaining(purchases, payments, tolerance = 0.5) {
+  const remaining = roundMoney(Math.max(Number(purchases || 0) - Number(payments || 0), 0));
+  return remaining < tolerance ? 0 : remaining;
+}
+
+function cardAccountPosition(previousPurchases, previousPayments, currentPurchases) {
+  const previousOutstanding = settledRemaining(previousPurchases, previousPayments);
+  const currentOutstanding = Math.max(Number(currentPurchases || 0), 0);
+  return {
+    previousOutstanding,
+    currentOutstanding,
+    totalOutstanding: roundMoney(previousOutstanding + currentOutstanding),
+  };
+}
+
+module.exports = { allocateOpenCycleEvents, allocateOpenCyclePayment, cardAccountPosition, settledRemaining };

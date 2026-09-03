@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { allocatePaymentsToStatements, cardPaymentDebitItems, cycleStartForEnd, debitItemsForMethods, groupPendingRecurringItems, isCycleClosed, outstandingCardDue, paymentsForEstimatedStatement, paymentsForStatement, projectedCardBill, salaryFundedRecurringItems, sameStatementCycle } = require('../src/services/monthlyFunding');
-const { allocateOpenCycleEvents, allocateOpenCyclePayment } = require('../src/services/cardPaymentAllocation');
+const { allocatePaymentsToStatements, cardPaymentDebitItems, cycleStartForEnd, debitItemsForMethods, groupPendingRecurringItems, isCycleClosed, latestClosedCycle, outstandingCardDue, paymentsForEstimatedStatement, paymentsForStatement, projectedCardBill, salaryFundedRecurringItems, sameStatementCycle } = require('../src/services/monthlyFunding');
+const { allocateOpenCycleEvents, allocateOpenCyclePayment, cardAccountPosition, settledRemaining } = require('../src/services/cardPaymentAllocation');
 
 test('card payments reduce cards due to the unpaid remainder', () => {
   const cards = [
@@ -124,6 +124,33 @@ test('an open statement cycle is excluded as of today', () => {
   assert.equal(isCycleClosed(new Date('2026-08-05T19:59:59.999Z'), today), false);
 });
 
+test('a month-end card shows the previous month statement before the current cycle closes', () => {
+  const cycle = latestClosedCycle(
+    { cycleStartDay: 1, cycleEndDay: 31, statementDay: 31 },
+    new Date(2026, 8, 2, 12),
+    new Date(2026, 8, 2, 12)
+  );
+
+  assert.equal(cycle.cycleStart.getFullYear(), 2026);
+  assert.equal(cycle.cycleStart.getMonth(), 7);
+  assert.equal(cycle.cycleStart.getDate(), 1);
+  assert.equal(cycle.cycleEnd.getMonth(), 7);
+  assert.equal(cycle.cycleEnd.getDate(), 31);
+});
+
+test('the current month statement replaces the previous one after its cycle closes', () => {
+  const cycle = latestClosedCycle(
+    { cycleStartDay: 6, cycleEndDay: 5, statementDay: 5 },
+    new Date(2026, 8, 6, 12),
+    new Date(2026, 8, 6, 12)
+  );
+
+  assert.equal(cycle.cycleStart.getMonth(), 7);
+  assert.equal(cycle.cycleStart.getDate(), 6);
+  assert.equal(cycle.cycleEnd.getMonth(), 8);
+  assert.equal(cycle.cycleEnd.getDate(), 5);
+});
+
 test('payments within an open cycle reduce its projected upcoming bill', () => {
   assert.equal(projectedCardBill(81, 81), 0);
   assert.equal(projectedCardBill(680, 100), 580);
@@ -143,6 +170,25 @@ test('open-cycle allocation respects transaction order', () => {
   assert.equal(fab.currentOutstanding, 180);
   const noPrepay = allocateOpenCycleEvents(0, [{ date: '2026-08-03', amount: 100 }], [{ date: '2026-08-02', amount: 100 }]);
   assert.equal(noPrepay.currentOutstanding, 100);
+});
+
+test('small statement rounding differences are treated as settled', () => {
+  assert.equal(settledRemaining(425.33, 425), 0);
+  assert.equal(settledRemaining(680.13, 680), 0);
+  assert.equal(settledRemaining(680.75, 680), 0.75);
+});
+
+test('card pending combines the settled prior statement with current purchases', () => {
+  assert.deepEqual(cardAccountPosition(425.33, 425, 425.33), {
+    previousOutstanding: 0,
+    currentOutstanding: 425.33,
+    totalOutstanding: 425.33,
+  });
+  assert.deepEqual(cardAccountPosition(7883.59, 0, 1942.13), {
+    previousOutstanding: 7883.59,
+    currentOutstanding: 1942.13,
+    totalOutstanding: 9825.72,
+  });
 });
 
 test('salary debit breakdown separates account and savings expenses after recoveries', () => {
