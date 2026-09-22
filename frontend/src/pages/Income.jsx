@@ -1,3 +1,4 @@
+import TagInput, { TagChips, TagFilter, useTags } from '../components/Tags';
 import { format } from 'date-fns';
 import { Building2, Edit2, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -9,7 +10,7 @@ import { fmt, incomeApi, savingsApi } from '../services/api';
 
 const SOURCES = ['Salary', 'Freelance', 'Business', 'Rental Income', 'Interest', 'Dividend', 'Gift', 'Other'];
 const nextFundingMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
-const emptyForm = { memberId: '', amount: '', source: 'Salary', description: '', date: format(new Date(), 'yyyy-MM-dd'), savingsAccountId: '', fundingMonth: nextFundingMonth.getMonth() + 1, fundingYear: nextFundingMonth.getFullYear() };
+const emptyForm = { tags: [], memberId: '', amount: '', source: 'Salary', description: '', date: format(new Date(), 'yyyy-MM-dd'), savingsAccountId: '', fundingMonth: nextFundingMonth.getMonth() + 1, fundingYear: nextFundingMonth.getFullYear() };
 
 const months = Array.from({ length: 12 }, (_, i) => ({
   value: i + 1,
@@ -19,6 +20,8 @@ const months = Array.from({ length: 12 }, (_, i) => ({
 export default function Income() {
   const { members } = useApp();
   const [records, setRecords] = useState([]);
+  const { tags: existingTags, error: tagsError } = useTags(records);
+  const [filterTag, setFilterTag] = useState('');
   const [loading, setLoading] = useState(true);
   const [savingsAccounts, setSavingsAccounts] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -32,12 +35,12 @@ export default function Income() {
 
   const load = async () => {
     setLoading(true);
-    const { data } = await incomeApi.getAll({ month: filterMonth, year: filterYear });
+    const { data } = await incomeApi.getAll({ month: filterMonth, year: filterYear, tag: filterTag || undefined });
     setRecords(data.records);
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, [filterMonth, filterYear]);
+  useEffect(() => { load(); }, [filterTag, filterMonth, filterYear]);
 
   useEffect(() => {
     savingsApi.getAll().then(({ data }) => setSavingsAccounts(data));
@@ -58,6 +61,7 @@ export default function Income() {
       amount: rec.amount,
       source: rec.source,
       description: rec.description || '',
+      tags: rec.tags || [],
       date: format(new Date(rec.date), 'yyyy-MM-dd'),
       savingsAccountId: rec.savingsAccountId?._id || '',
       fundingMonth: rec.fundingMonth || (/^salary$/i.test(rec.source) ? (rec.month === 12 ? 1 : rec.month + 1) : rec.month),
@@ -185,6 +189,7 @@ export default function Income() {
           <p className="text-sm font-semibold text-slate-800">Final details</p>
           <p className="mt-1 text-xs text-slate-400">Description is optional.</p>
         </div>
+        <TagInput value={form.tags} onChange={(tags) => setForm((current) => ({ ...current, tags }))} suggestions={existingTags} suggestionsError={tagsError} />
         <div>
           <label htmlFor="inc-wizard-description" className="label">Description</label>
           <input id="inc-wizard-description" type="text" className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g. June salary" />
@@ -221,6 +226,7 @@ export default function Income() {
             {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
         </div>
+        <TagFilter value={filterTag} onChange={setFilterTag} tags={existingTags} />
         <div>
           <label htmlFor="inc-filter-year" className="label">Year</label>
           <select id="inc-filter-year" className="input w-full sm:w-28" value={filterYear} onChange={(e) => setFilterYear(+e.target.value)}>
@@ -267,7 +273,7 @@ export default function Income() {
                         <span className="text-sm font-semibold text-slate-700">{rec.memberId?.name}</span>
                         <span className="badge bg-emerald-50 text-emerald-700 text-xs">{rec.source}</span>
                       </div>
-                      {rec.description && <p className="text-xs text-slate-500 mt-0.5 truncate">{rec.description}</p>}
+                      {rec.description && <p className="text-xs text-slate-500 mt-0.5 truncate">{rec.description}</p>}<TagChips tags={rec.tags} />
                     </div>
                   </div>
                   <div className="flex items-center gap-0.5 flex-shrink-0">
@@ -314,7 +320,7 @@ export default function Income() {
                     <td className="py-3 px-4">
                       <span className="badge bg-emerald-50 text-emerald-700">{rec.source}</span>
                     </td>
-                    <td className="py-3 px-4 text-slate-500">{rec.description || '—'}</td>
+                    <td className="py-3 px-4 text-slate-500">{rec.description || '—'}<TagChips tags={rec.tags} /></td>
                     <td className="py-3 px-4">
                       {rec.savingsAccountId ? (
                         <div className="flex items-center gap-1.5">
@@ -408,6 +414,8 @@ export default function Income() {
               {SOURCES.map((s) => <option key={s}>{s}</option>)}
             </select>
           </div>
+
+          <TagInput value={form.tags} onChange={(tags) => setForm((current) => ({ ...current, tags }))} suggestions={existingTags} suggestionsError={tagsError} />
 
           <div>
             <label htmlFor="inc-description" className="label">Description</label>

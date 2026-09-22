@@ -86,6 +86,7 @@ app.use('/api/balance', financial, require('./routes/balance'));
 app.use('/api/savings', financial, require('./routes/savings'));
 app.use('/api/credit-cards', financial, require('./routes/credit-cards'));
 app.use('/api/transfers', financial, require('./routes/transfers'));
+app.use('/api/tags', financial, require('./routes/tags'));
 app.use('/api/accounts', financial, require('./routes/accounts'));
 app.use('/api/subscriptions', financial, require('./routes/subscriptions'));
 app.use('/api/category-goals', financial, require('./routes/category-goals'));

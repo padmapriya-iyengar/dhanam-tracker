@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { normalizeTag } = require('../services/tags');
 const mongoose = require('mongoose');
 const Expense = require('../models/Expense');
 const ExpenseRecovery = require('../models/ExpenseRecovery');
@@ -89,6 +90,7 @@ router.get('/', async (req, res) => {
   try {
     const { month, year, memberId, categoryId, subCategoryId, paymentMethod, page = 1, limit = 50, startDate, endDate } = req.query;
     const filter = { userId: req.user._id };
+    if (typeof req.query.tag === 'string' && req.query.tag.trim()) filter.tags = normalizeTag(req.query.tag);
     if (!startDate && !endDate && month) filter.month = parseInt(month);
     if (!startDate && !endDate && year) filter.year = parseInt(year);
     if (memberId) filter.memberId = memberId;

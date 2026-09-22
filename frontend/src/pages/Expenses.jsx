@@ -1,3 +1,4 @@
+import TagInput, { TagChips, TagFilter, useTags } from '../components/Tags';
 import { format } from 'date-fns';
 import { ChevronDown, CreditCard, Edit2, Filter, List, Plus, ScanText, Trash2, WalletCards } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -47,7 +48,7 @@ const months = Array.from({ length: 12 }, (_, i) => ({
   label: format(new Date(2024, i, 1), 'MMMM'),
 }));
 
-const emptyForm = {
+const emptyForm = { tags: [],
   memberId: '', amount: '', categoryId: '', subCategoryId: '',
   description: '', date: format(new Date(), 'yyyy-MM-dd'),
   paymentMethod: 'current_account', creditCardId: '', savingsAccountId: '', notes: '',
@@ -65,6 +66,8 @@ const emptyRecoveryForm = {
 export default function Expenses() {
   const { members, categories } = useApp();
   const [records, setRecords] = useState([]);
+  const { tags: existingTags, error: tagsError } = useTags(records);
+  const [filterTag, setFilterTag] = useState('');
   const [total, setTotal] = useState(0);
   const [totalAmount, setTotalAmount] = useState(0);
   const [recoveredAmount, setRecoveredAmount] = useState(0);
@@ -104,6 +107,7 @@ export default function Expenses() {
     : categories.flatMap((c) => (c.subCategories || []).map((s) => ({ ...s, categoryName: c.name })));
   const usingCustomDateRange = Boolean(filterStartDate || filterEndDate);
   const activeFilterCount = [
+    filterTag,
     filterMember,
     filterCategory,
     filterSubCategory,
@@ -154,6 +158,7 @@ export default function Expenses() {
       params.month = filterMonth;
       params.year = filterYear;
     }
+    if (filterTag) params.tag = filterTag;
     if (filterMember) params.memberId = filterMember;
     if (filterCategory) params.categoryId = filterCategory;
     if (filterSubCategory) params.subCategoryId = filterSubCategory;
@@ -172,7 +177,7 @@ export default function Expenses() {
   };
 
   useEffect(() => { loadCreditCards(); loadSavingsAccounts(); }, []);
-  useEffect(() => { load(1); }, [filterMonth, filterYear, filterMember, filterCategory, filterSubCategory, filterPayment, filterCreditCard, filterStartDate, filterEndDate]);
+  useEffect(() => { load(1); }, [filterTag, filterMonth, filterYear, filterMember, filterCategory, filterSubCategory, filterPayment, filterCreditCard, filterStartDate, filterEndDate]);
 
   const openAdd = () => {
     const defaultCategory = categories[0];
@@ -195,6 +200,7 @@ export default function Expenses() {
       categoryId: rec.categoryId._id,
       subCategoryId: rec.subCategoryId?._id || '',
       description: rec.description || '',
+      tags: rec.tags || [],
       date: format(new Date(rec.date), 'yyyy-MM-dd'),
       paymentMethod: rec.paymentMethod,
       creditCardId: rec.creditCardId?._id || '',
@@ -285,6 +291,7 @@ export default function Expenses() {
   };
 
   const clearAdvancedFilters = () => {
+    setFilterTag('');
     setFilterMember('');
     setFilterCategory('');
     setFilterSubCategory('');
@@ -505,6 +512,7 @@ export default function Expenses() {
           <p className="text-sm font-semibold text-slate-800">Final details</p>
           <p className="mt-1 text-xs text-slate-400">Description is optional, but useful when searching later.</p>
         </div>
+        <TagInput value={form.tags} onChange={(tags) => setForm((current) => ({ ...current, tags }))} suggestions={existingTags} suggestionsError={tagsError} />
         <div>
           <label htmlFor="exp-wizard-description" className="label">Description</label>
           <input id="exp-wizard-description" type="text" className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g. Amazon Now" />
@@ -581,6 +589,7 @@ export default function Expenses() {
             <label htmlFor="filter-end-date" className="label">To Date</label>
             <input id="filter-end-date" type="date" className="input w-full" value={filterEndDate} onChange={(e) => setFilterEndDate(e.target.value)} />
           </div>
+          <TagFilter value={filterTag} onChange={setFilterTag} tags={existingTags} />
           <div>
             <label htmlFor="filter-member" className="label">Member</label>
             <select id="filter-member" className="input w-full" value={filterMember} onChange={(e) => setFilterMember(e.target.value)}>
@@ -732,7 +741,7 @@ export default function Expenses() {
                     <div className="flex min-w-0 items-start gap-2">
                       <span className="mt-1 h-3 w-3 flex-shrink-0 rounded-full" style={{ background: rec.categoryId?.color }} />
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-800">{rec.description || rec.categoryId?.name}</p>
+                        <p className="text-sm font-bold text-slate-800">{rec.description || rec.categoryId?.name}</p><TagChips tags={rec.tags} />
                         <p className="mt-0.5 text-xs text-slate-400">
                           {rec.categoryId?.name}{rec.subCategoryId ? ` / ${rec.subCategoryId.name}` : ''}
                         </p>
@@ -839,7 +848,7 @@ export default function Expenses() {
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-slate-500 max-w-[160px] truncate">{rec.description || '—'}</td>
+                    <td className="py-3 px-4 text-slate-500 max-w-[200px]"><div className="truncate">{rec.description || '—'}</div><TagChips tags={rec.tags} /></td>
                     <td className="py-3 px-4">
                       {rec.paymentMethod === 'credit_card' ? (
                         <div>
@@ -1141,6 +1150,8 @@ export default function Expenses() {
               })()}
             </div>
           )}
+
+          <TagInput value={form.tags} onChange={(tags) => setForm((current) => ({ ...current, tags }))} suggestions={existingTags} suggestionsError={tagsError} />
 
           <div>
             <label htmlFor="exp-description" className="label">Description</label>

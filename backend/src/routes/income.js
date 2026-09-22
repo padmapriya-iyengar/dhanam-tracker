@@ -1,11 +1,13 @@
 const express = require('express');
 const router = express.Router();
+const { normalizeTag } = require('../services/tags');
 const Income = require('../models/Income');
 
 router.get('/', async (req, res) => {
   try {
     const { month, year, memberId, page = 1, limit = 50 } = req.query;
     const filter = { userId: req.user._id };
+    if (typeof req.query.tag === 'string' && req.query.tag.trim()) filter.tags = normalizeTag(req.query.tag);
     if (month) filter.month = parseInt(month);
     if (year) filter.year = parseInt(year);
     if (memberId) filter.memberId = memberId;

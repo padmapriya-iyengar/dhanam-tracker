@@ -1,3 +1,4 @@
+import TagInput, { TagChips, TagFilter, useTags } from '../components/Tags';
 import { format } from 'date-fns';
 import { ArrowRight, ArrowRightLeft, ChevronDown, Edit2, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +16,7 @@ const months = Array.from({ length: 12 }, (_, i) => ({
 const emptyFilters = { search: '', from: '', to: '', treatment: '', paymentType: '', min: '', max: '' };
 const treatments = { internal: 'Internal transfer', monthly_expense: 'Monthly expense', card_payment: 'Card payment', savings_sweep: 'Move surplus to savings', savings_draw: 'Borrow from savings' };
 
-const emptyForm = {
+const emptyForm = { tags: [],
   amount: '',
   date: format(new Date(), 'yyyy-MM-dd'),
   fromAccountType: 'current',
@@ -47,6 +48,8 @@ function currentAccountLabel(member) {
 export default function Transfers() {
   const { members } = useApp();
   const [records, setRecords] = useState([]);
+  const { tags: existingTags, error: tagsError } = useTags(records);
+  const [filterTag, setFilterTag] = useState('');
   const [savingsAccounts, setSavingsAccounts] = useState([]);
   const [creditCards, setCreditCards] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -128,6 +131,7 @@ export default function Transfers() {
       toSavingsAccountId: transfer.toSavingsAccountId?._id || '',
       toCreditCardId: transfer.toCreditCardId?._id || '',
       description: transfer.description || '',
+      tags: transfer.tags || [],
       notes: transfer.notes || '',
       cardPaymentType: transfer.cardPaymentType || 'statement',
       budgetTreatment: transfer.budgetTreatment || (transfer.toAccountType === 'credit_card' ? 'card_payment' : 'internal'),
@@ -208,7 +212,7 @@ export default function Transfers() {
   const filteredRecords = records.filter((transfer) => {
     const searchText = [transfer.description, transfer.notes, transferAccountLabel(transfer, 'from'), transferAccountLabel(transfer, 'to')].join(' ').toLowerCase();
     const treatment = transfer.toAccountType === 'credit_card' ? 'card_payment' : transfer.budgetTreatment || 'internal';
-    return !invalidRange
+    return (!filterTag || (transfer.tags || []).includes(filterTag)) && !invalidRange
       && (!filters.search.trim() || searchText.includes(filters.search.trim().toLowerCase()))
       && (!filters.from || accountKey(transfer, 'from') === filters.from)
       && (!filters.to || accountKey(transfer, 'to') === filters.to)
@@ -309,6 +313,7 @@ export default function Transfers() {
     return (
       <div className="space-y-4">
         <p className="text-sm font-semibold text-slate-800">Final details</p>
+        <TagInput value={form.tags} onChange={(tags) => setForm((current) => ({ ...current, tags }))} suggestions={existingTags} suggestionsError={tagsError} />
         <div>
           <label className="label">Description</label>
           <input type="text" className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g. Credit card payment" />
@@ -385,13 +390,14 @@ export default function Transfers() {
               <option value="">All payments</option><option value="statement">Statement payment</option><option value="advance">Advance payment</option>
             </select>
           </div>
+          <TagFilter value={filterTag} onChange={setFilterTag} tags={existingTags} />
           {['min', 'max'].map((bound) => (
             <div key={bound}>
               <label className="label" htmlFor={`filter-${bound}`}>{bound === 'min' ? 'Minimum amount' : 'Maximum amount'}</label>
               <input id={`filter-${bound}`} className="input" type="number" min="0" step="0.01" inputMode="decimal" placeholder="Any amount" value={filters[bound]} onChange={(e) => setFilter(bound, e.target.value)} />
             </div>
           ))}
-          <div className="flex items-end"><button type="button" className="btn-secondary" onClick={() => { setFilters(emptyFilters); setFilterMonth(new Date().getMonth() + 1); setFilterYear(new Date().getFullYear()); }}>Reset filters</button></div>
+          <div className="flex items-end"><button type="button" className="btn-secondary" onClick={() => { setFilterTag(''); setFilters(emptyFilters); setFilterMonth(new Date().getMonth() + 1); setFilterYear(new Date().getFullYear()); }}>Reset filters</button></div>
         </div>
         {invalidRange && <p role="alert" className="mt-3 text-sm text-rose-600">Minimum amount must not exceed maximum amount.</p>}
       </div>
@@ -422,7 +428,7 @@ export default function Transfers() {
               <button type="button" onClick={() => setExpandedTransferId((current) => current === transfer._id ? null : transfer._id)} className="flex w-full items-start justify-between gap-3 text-left">
                 <div>
                   <p className="text-xs font-medium text-slate-400">{format(new Date(transfer.date), 'dd MMM yyyy')}</p>
-                  <p className="mt-1 text-sm font-semibold text-slate-800">{transfer.description || transfer.notes || 'Transfer'}</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">{transfer.description || transfer.notes || 'Transfer'}</p><TagChips tags={transfer.tags} />
                 </div>
                 <div className="flex flex-shrink-0 items-center gap-2"><p className="text-base font-bold text-indigo-700">
                   <DirhamSymbol className="h-[0.85em] w-auto inline align-middle mr-0.5" />{fmt(transfer.amount)}
@@ -476,7 +482,7 @@ export default function Transfers() {
                   <td className="py-3 px-4">
                     <span className="badge bg-indigo-50 text-indigo-700">{transferAccountLabel(transfer, 'to')}</span>
                   </td>
-                  <td className="py-3 px-4 text-slate-500 max-w-[220px] truncate">{transfer.description || transfer.notes || '-'}</td>
+                  <td className="py-3 px-4 text-slate-500 max-w-[220px]"><div className="truncate">{transfer.description || transfer.notes || '-'}</div><TagChips tags={transfer.tags} /></td>
                   <td className="py-3 px-4 font-semibold text-indigo-600 whitespace-nowrap">
                     <DirhamSymbol className="h-[0.85em] w-auto inline align-middle mr-0.5" />{fmt(transfer.amount)}
                   </td>
@@ -602,6 +608,8 @@ export default function Transfers() {
               )}
             </div>
           </div>
+
+          <TagInput value={form.tags} onChange={(tags) => setForm((current) => ({ ...current, tags }))} suggestions={existingTags} suggestionsError={tagsError} />
 
           <div>
             <label className="label">Description</label>

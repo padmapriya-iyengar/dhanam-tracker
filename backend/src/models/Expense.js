@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { normalizeTags } = require('../services/tags');
 
 const expenseSchema = new mongoose.Schema(
   {
@@ -9,6 +10,7 @@ const expenseSchema = new mongoose.Schema(
     amount: { type: Number, required: true, min: 0 },
     categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true },
     subCategoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubCategory', default: null },
+    tags: { type: [String], default: [], set: normalizeTags },
     description: { type: String, trim: true },
     date: { type: Date, required: true },
     month: { type: Number, required: true, min: 1, max: 12 },

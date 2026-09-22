@@ -172,3 +172,5 @@ export const fmt = (amount) => {
 };
 
 export default api;
+
+export const tagsApi = { getAll: () => api.get('/tags') };

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { normalizeTags } = require('../services/tags');
 
 const accountTypes = ['current', 'savings', 'credit_card'];
 
@@ -23,6 +24,7 @@ const transferSchema = new mongoose.Schema(
     toMemberId: { type: mongoose.Schema.Types.ObjectId, ref: 'Member', default: null },
     toSavingsAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'SavingsAccount', default: null },
     toCreditCardId: { type: mongoose.Schema.Types.ObjectId, ref: 'CreditCard', default: null },
+    tags: { type: [String], default: [], set: normalizeTags },
     description: { type: String, trim: true },
     notes: { type: String, trim: true },
     imported: { type: Boolean, default: false },
