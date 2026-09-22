@@ -21,6 +21,7 @@ function normalizeAccountFields(data) {
   payload.toCreditCardId = payload.toAccountType === 'credit_card' ? payload.toCreditCardId || null : null;
 
   if (payload.toAccountType === 'credit_card') payload.budgetTreatment = 'card_payment';
+  if (payload.toAccountType !== 'credit_card') payload.cardPaymentType = 'statement';
   payload.budgetTreatment = payload.budgetTreatment || 'internal';
 
   return payload;
@@ -125,7 +126,11 @@ router.put('/:id', async (req, res) => {
     if (!old) return res.status(404).json({ error: 'Transfer not found' });
 
     if (req.body.expectedUpdatedAt && old.updatedAt.toISOString() !== new Date(req.body.expectedUpdatedAt).toISOString()) return res.status(409).json({ error: 'This transfer changed on another device', conflict: old });
-    const updates = normalizeAccountFields(req.body);
+    const updates = normalizeAccountFields({ ...old.toObject(), ...req.body });
+    delete updates._id;
+    delete updates.createdAt;
+    delete updates.updatedAt;
+    delete updates.__v;
     delete updates.expectedUpdatedAt;
     delete updates.userId;
     updates.updatedByUserId = req.actorUser?._id || req.user._id;

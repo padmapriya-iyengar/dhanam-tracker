@@ -27,6 +27,7 @@ const allocatePaymentsToStatements = (statements, payments, cutoff) => {
       const target = rows.find((row) => row.remaining > 0
         && paidAt <= cutoff
         && paidAt >= row.cycleStart
+        && (payment.cardPaymentType !== 'advance' || paidAt <= row.cycleEnd)
         && paidAt <= row.dueDate);
       if (!target) return;
       target.paid += Number(payment.amount || 0);
@@ -246,7 +247,9 @@ async function monthlyFunding(userId, month, year, memberId = null) {
     const upcoming = upcomingCycle(card, cycleAnchor);
     const upcomingPurchases = await Expense.find({ userId, creditCardId: card._id, paymentMethod: 'credit_card', date: { $gte: upcoming.cycleStart, $lte: upcoming.cycleEnd } }).lean();
     const purchases = amount(upcomingPurchases);
-    upcomingCardBills.push({ creditCardId: card._id, name: card.name, cycleStart: upcoming.cycleStart, cycleEnd: upcoming.cycleEnd, amount: purchases, purchases, paid: 0, remaining: purchases, transactionCount: upcomingPurchases.length });
+    const advancePaid = amount(cardPayments.filter((row) => String(row.toCreditCardId) === String(card._id) && row.cardPaymentType === 'advance' && new Date(row.date) >= upcoming.cycleStart && new Date(row.date) <= upcoming.cycleEnd && new Date(row.date) <= paymentCutoff));
+    const remaining = projectedCardBill(purchases, advancePaid);
+    upcomingCardBills.push({ creditCardId: card._id, name: card.name, cycleStart: upcoming.cycleStart, cycleEnd: upcoming.cycleEnd, amount: remaining, purchases, paid: advancePaid, remaining, transactionCount: upcomingPurchases.length });
   }
 
   const cardsDue = outstandingCardDue(cardDues);

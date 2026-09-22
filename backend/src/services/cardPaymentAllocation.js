@@ -35,9 +35,9 @@ function settledRemaining(purchases, payments, tolerance = 0.5) {
   return remaining < tolerance ? 0 : remaining;
 }
 
-function cardAccountPosition(previousPurchases, previousPayments, currentPurchases) {
+function cardAccountPosition(previousPurchases, previousPayments, currentPurchases, advancePayments = 0) {
   const previousOutstanding = settledRemaining(previousPurchases, previousPayments);
-  const currentOutstanding = Math.max(Number(currentPurchases || 0), 0);
+  const currentOutstanding = Math.max(Number(currentPurchases || 0) - Number(advancePayments || 0), 0);
   return {
     previousOutstanding,
     currentOutstanding,

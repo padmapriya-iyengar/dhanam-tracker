@@ -1,6 +1,6 @@
 import { format } from 'date-fns';
 import { ArrowRight, ArrowRightLeft, ChevronDown, Edit2, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import DirhamSymbol from '../components/DirhamSymbol';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Modal from '../components/Modal';
@@ -11,6 +11,9 @@ const months = Array.from({ length: 12 }, (_, i) => ({
   value: i + 1,
   label: format(new Date(2024, i, 1), 'MMMM'),
 }));
+
+const emptyFilters = { search: '', from: '', to: '', treatment: '', paymentType: '', min: '', max: '' };
+const treatments = { internal: 'Internal transfer', monthly_expense: 'Monthly expense', card_payment: 'Card payment', savings_sweep: 'Move surplus to savings', savings_draw: 'Borrow from savings' };
 
 const emptyForm = {
   amount: '',
@@ -26,6 +29,7 @@ const emptyForm = {
   description: 'Credit card payment',
   notes: '',
   budgetTreatment: 'internal',
+  cardPaymentType: 'statement',
   planningMonth: new Date().getMonth() + 1,
   planningYear: new Date().getFullYear(),
 };
@@ -55,6 +59,10 @@ export default function Transfers() {
   const [filterMonth, setFilterMonth] = useState(new Date().getMonth() + 1);
   const [filterYear, setFilterYear] = useState(new Date().getFullYear());
   const [expandedTransferId, setExpandedTransferId] = useState(null);
+  const [filters, setFilters] = useState(emptyFilters);
+  const [loadError, setLoadError] = useState('');
+  const loadVersion = useRef(0);
+  const setFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
 
   const loadAccounts = async () => {
     const [savings, cards] = await Promise.all([
@@ -66,10 +74,27 @@ export default function Transfers() {
   };
 
   const load = async () => {
+    const version = ++loadVersion.current;
     setLoading(true);
-    const { data } = await transfersApi.getAll({ month: filterMonth, year: filterYear, limit: 100 });
-    setRecords(data.records);
-    setLoading(false);
+    setLoadError('');
+    try {
+      const params = { month: filterMonth || undefined, year: filterYear, limit: 100 };
+      const { data } = await transfersApi.getAll(params);
+      const allRecords = [...data.records];
+      for (let page = 2; page <= data.pages; page += 1) {
+        if (version !== loadVersion.current) return;
+        const next = await transfersApi.getAll({ ...params, page });
+        allRecords.push(...next.data.records);
+      }
+      if (version === loadVersion.current) setRecords(allRecords);
+    } catch (error) {
+      if (version === loadVersion.current) {
+        setRecords([]);
+        setLoadError(error.response?.data?.error || 'Unable to load transfers. Please try again.');
+      }
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
+    }
   };
 
   useEffect(() => { loadAccounts(); }, []);
@@ -104,6 +129,7 @@ export default function Transfers() {
       toCreditCardId: transfer.toCreditCardId?._id || '',
       description: transfer.description || '',
       notes: transfer.notes || '',
+      cardPaymentType: transfer.cardPaymentType || 'statement',
       budgetTreatment: transfer.budgetTreatment || (transfer.toAccountType === 'credit_card' ? 'card_payment' : 'internal'),
       planningMonth: transfer.planningMonth || transfer.month,
       planningYear: transfer.planningYear || transfer.year,
@@ -166,7 +192,32 @@ export default function Transfers() {
     await Promise.all([load(), loadAccounts()]);
   };
 
-  const total = records.reduce((sum, transfer) => sum + transfer.amount, 0);
+  const accountKey = (transfer, side) => {
+    const account = accountFor(transfer, side);
+    return `${transfer[`${side}AccountType`]}:${account?._id || account || ''}`;
+  };
+  const filterAccounts = new Map([
+    ...members.map((item) => [`current:${item._id}`, currentAccountLabel(item)]),
+    ...savingsAccounts.map((item) => [`savings:${item._id}`, accountLabel(item)]),
+    ...creditCards.map((item) => [`credit_card:${item._id}`, accountLabel(item)]),
+  ]);
+  records.forEach((transfer) => ['from', 'to'].forEach((side) => {
+    if (accountFor(transfer, side)) filterAccounts.set(accountKey(transfer, side), transferAccountLabel(transfer, side));
+  }));
+  const invalidRange = filters.min !== '' && filters.max !== '' && Number(filters.min) > Number(filters.max);
+  const filteredRecords = records.filter((transfer) => {
+    const searchText = [transfer.description, transfer.notes, transferAccountLabel(transfer, 'from'), transferAccountLabel(transfer, 'to')].join(' ').toLowerCase();
+    const treatment = transfer.toAccountType === 'credit_card' ? 'card_payment' : transfer.budgetTreatment || 'internal';
+    return !invalidRange
+      && (!filters.search.trim() || searchText.includes(filters.search.trim().toLowerCase()))
+      && (!filters.from || accountKey(transfer, 'from') === filters.from)
+      && (!filters.to || accountKey(transfer, 'to') === filters.to)
+      && (!filters.treatment || treatment === filters.treatment)
+      && (!filters.paymentType || (transfer.toAccountType === 'credit_card' && (transfer.cardPaymentType || 'statement') === filters.paymentType))
+      && (filters.min === '' || transfer.amount >= Number(filters.min))
+      && (filters.max === '' || transfer.amount <= Number(filters.max));
+  });
+  const total = filteredRecords.reduce((sum, transfer) => sum + transfer.amount, 0);
   const transferWizardSteps = ['Amount', 'From', 'To', 'Details'];
   const accountTypeLabel = { current: 'Account', savings: 'Savings Account', credit_card: 'Credit Card' };
   const accountOptionsFor = (type) => {
@@ -266,6 +317,7 @@ export default function Transfers() {
           <label className="label">Notes</label>
           <textarea className="input resize-none" rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
         </div>
+        {form.toAccountType === 'credit_card' && <div><label className="label">Card payment type</label><select className="input" value={form.cardPaymentType} onChange={(e) => setForm({ ...form, cardPaymentType: e.target.value })}><option value="statement">Statement payment</option><option value="advance">Advance payment (current billing cycle)</option></select><p className="mt-2 text-xs text-slate-500">Statement payments settle the previous statement. Advance payments reduce purchases in the billing cycle containing the payment date. Existing payments remain statement payments unless you edit them.</p></div>}
         {form.toAccountType !== 'credit_card' && <div><label className="label">Monthly-plan treatment</label><select className="input" value={form.budgetTreatment} onChange={(e) => setForm({ ...form, budgetTreatment: e.target.value })}><option value="internal">Internal transfer (not an expense)</option><option value="monthly_expense">Count as an expense</option><option value="savings_sweep">Move surplus to savings</option><option value="savings_draw">Borrow from savings</option></select></div>}
         {form.budgetTreatment === 'monthly_expense' && <div className="grid grid-cols-2 gap-3"><div><label className="label">Expense month</label><select className="input" value={form.planningMonth} onChange={(e) => setForm({ ...form, planningMonth: +e.target.value })}>{months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select></div><div><label className="label">Year</label><input className="input" type="number" value={form.planningYear} onChange={(e) => setForm({ ...form, planningYear: +e.target.value })} /></div></div>}
         {form.budgetTreatment === 'monthly_expense' && <p className="text-xs text-slate-400">This reduces that month's usable salary without changing the real transfer date.</p>}
@@ -293,41 +345,79 @@ export default function Transfers() {
       <div className="card p-4">
         <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
           <div>
-            <label className="label">Month</label>
-            <select className="input w-full sm:w-36" value={filterMonth} onChange={(e) => setFilterMonth(+e.target.value)}>
+            <label className="label" htmlFor="transfer-month">Month</label>
+            <select id="transfer-month" className="input w-full sm:w-36" value={filterMonth} onChange={(e) => setFilterMonth(+e.target.value)}>
+              <option value="0">All months</option>
               {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
             </select>
           </div>
           <div>
-            <label className="label">Year</label>
-            <select className="input w-full sm:w-28" value={filterYear} onChange={(e) => setFilterYear(+e.target.value)}>
+            <label className="label" htmlFor="transfer-year">Year</label>
+            <select id="transfer-year" className="input w-full sm:w-28" value={filterYear} onChange={(e) => setFilterYear(+e.target.value)}>
               {[2023, 2024, 2025, 2026, 2027].map((y) => <option key={y}>{y}</option>)}
             </select>
           </div>
+          <div className="min-w-0 flex-1 col-span-2 sm:min-w-64">
+            <label className="label" htmlFor="transfer-search">Search</label>
+            <input id="transfer-search" type="search" className="input" placeholder="Description, notes or account" value={filters.search} onChange={(e) => setFilter('search', e.target.value)} />
+          </div>
         </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {['from', 'to'].map((side) => (
+            <div key={side} className="min-w-0">
+              <label className="label" htmlFor={`filter-${side}`}>{side === 'from' ? 'From account' : 'To account'}</label>
+              <select id={`filter-${side}`} className="input" value={filters[side]} onChange={(e) => setFilter(side, e.target.value)}>
+                <option value="">All accounts</option>
+                {[...filterAccounts].sort((a, b) => a[1].localeCompare(b[1])).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </div>
+          ))}
+          <div>
+            <label className="label" htmlFor="filter-treatment">Transfer type</label>
+            <select id="filter-treatment" className="input" value={filters.treatment} onChange={(e) => setFilter('treatment', e.target.value)}>
+              <option value="">All types</option>
+              {Object.entries(treatments).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="filter-payment">Card payment type</label>
+            <select id="filter-payment" className="input" value={filters.paymentType} onChange={(e) => setFilter('paymentType', e.target.value)}>
+              <option value="">All payments</option><option value="statement">Statement payment</option><option value="advance">Advance payment</option>
+            </select>
+          </div>
+          {['min', 'max'].map((bound) => (
+            <div key={bound}>
+              <label className="label" htmlFor={`filter-${bound}`}>{bound === 'min' ? 'Minimum amount' : 'Maximum amount'}</label>
+              <input id={`filter-${bound}`} className="input" type="number" min="0" step="0.01" inputMode="decimal" placeholder="Any amount" value={filters[bound]} onChange={(e) => setFilter(bound, e.target.value)} />
+            </div>
+          ))}
+          <div className="flex items-end"><button type="button" className="btn-secondary" onClick={() => { setFilters(emptyFilters); setFilterMonth(new Date().getMonth() + 1); setFilterYear(new Date().getFullYear()); }}>Reset filters</button></div>
+        </div>
+        {invalidRange && <p role="alert" className="mt-3 text-sm text-rose-600">Minimum amount must not exceed maximum amount.</p>}
       </div>
 
-      {!loading && records.length > 0 && (
+      {loadError && <div role="alert" className="card text-sm text-rose-600">{loadError}<button type="button" className="btn-secondary ml-3" onClick={load}>Retry</button></div>}
+      {!loading && !loadError && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <p className="text-sm text-slate-500">{records.length} transfer{records.length !== 1 ? 's' : ''} found</p>
+          <p className="text-sm text-slate-500">{filteredRecords.length} transfer{filteredRecords.length !== 1 ? 's' : ''} found</p>
           <p className="text-sm font-semibold text-indigo-600">Total: <DirhamSymbol className="h-[0.85em] w-auto inline align-middle mr-0.5" />{fmt(total)}</p>
         </div>
       )}
 
       {loading && <LoadingSpinner />}
 
-      {!loading && records.length === 0 && (
+      {!loading && !loadError && filteredRecords.length === 0 && (
         <div className="card text-center py-12">
           <ArrowRightLeft size={40} className="text-slate-200 mx-auto mb-3" />
-          <p className="text-slate-400 text-sm">No transfers found for this period.</p>
+          <p className="text-slate-400 text-sm">No transfers match these filters. Try changing the period or resetting the filters.</p>
           <button onClick={openAdd} className="btn-primary mt-4"><Plus size={15} /> Record Transfer</button>
         </div>
       )}
 
-      {!loading && records.length > 0 && (
+      {!loading && !loadError && filteredRecords.length > 0 && (
         <>
         <div className="md:hidden space-y-3">
-          {records.map((transfer) => (
+          {filteredRecords.map((transfer) => (
             <div key={transfer._id} className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
               <button type="button" onClick={() => setExpandedTransferId((current) => current === transfer._id ? null : transfer._id)} className="flex w-full items-start justify-between gap-3 text-left">
                 <div>
@@ -377,7 +467,7 @@ export default function Transfers() {
               </tr>
             </thead>
             <tbody>
-              {records.map((transfer) => (
+              {filteredRecords.map((transfer) => (
                 <tr key={transfer._id} className="border-b border-slate-50 hover:bg-slate-50 transition-colors">
                   <td className="py-3 px-4 text-slate-600 whitespace-nowrap">{format(new Date(transfer.date), 'dd MMM yyyy')}</td>
                   <td className="py-3 px-4">
@@ -522,7 +612,8 @@ export default function Transfers() {
             <textarea className="input resize-none" rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </div>
 
-          {form.toAccountType !== 'credit_card' && (
+          {form.toAccountType === 'credit_card' && <div><label className="label">Card payment type</label><select className="input" value={form.cardPaymentType} onChange={(e) => setForm({ ...form, cardPaymentType: e.target.value })}><option value="statement">Statement payment</option><option value="advance">Advance payment (current billing cycle)</option></select><p className="mt-2 text-xs text-slate-500">Statement payments settle the previous statement. Advance payments reduce purchases in the billing cycle containing the payment date. Existing payments remain statement payments unless you edit them.</p></div>}
+        {form.toAccountType !== 'credit_card' && (
             <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 space-y-3">
               <div>
                 <label className="label">Monthly-plan treatment</label>

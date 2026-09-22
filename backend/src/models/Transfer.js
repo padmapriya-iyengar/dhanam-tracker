@@ -12,6 +12,7 @@ const transferSchema = new mongoose.Schema(
     month: { type: Number, required: true, min: 1, max: 12 },
     year: { type: Number, required: true },
     budgetTreatment: { type: String, enum: ['internal', 'monthly_expense', 'card_payment', 'savings_sweep', 'savings_draw'], default: 'internal' },
+    cardPaymentType: { type: String, enum: ['statement', 'advance'], default: 'statement' },
     planningMonth: { type: Number, min: 1, max: 12 },
     planningYear: { type: Number },
     fromAccountType: { type: String, enum: accountTypes, required: true },

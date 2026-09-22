@@ -358,7 +358,7 @@ export default function CreditCards() {
         <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
           <div className="mb-3">
             <p className="text-xs font-bold uppercase tracking-wide text-indigo-500">Overall across active statement cycles</p>
-            <p className="mt-0.5 text-xs text-slate-500">Pending includes current-cycle purchases plus any unpaid previous statement. Payments settle the previous statement first.</p>
+            <p className="mt-0.5 text-xs text-slate-500">Pending includes current-cycle purchases plus any unpaid previous statement. Statement payments settle the previous statement. Only payments marked Advance reduce current-cycle purchases.</p>
           </div>
           <div className="grid grid-cols-1 divide-y divide-indigo-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="pb-2 sm:pb-0 sm:pr-4">
@@ -398,7 +398,7 @@ export default function CreditCards() {
                 </div>
                 <div className="hidden min-w-0 items-center gap-2 text-sm text-slate-500 md:flex"><span className="h-2 w-2 rounded-full" style={{ background: card.memberId?.color }} /><span className="truncate">{card.memberId?.name}</span></div>
                 <div className="hidden min-w-0 md:block"><p className="truncate text-sm text-slate-600">{card.cycleLabel || 'Current cycle'}</p><p className="text-xs text-slate-400">Due day {card.paymentDueDay || 5}</p></div>
-                <div className="flex items-center justify-end gap-2 text-right"><div><p className={`font-bold ${(card.cycleOutstanding || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.cycleOutstanding || 0)}</p><p className="text-xs text-slate-400 md:hidden">Pending</p></div><ChevronDown size={16} className={`text-slate-400 transition-transform md:hidden ${expandedCardId === card._id ? 'rotate-180' : ''}`} /></div>
+                <div className="flex items-center justify-end gap-2 text-right"><div><p className={`font-bold ${(card.cycleOutstanding || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.cycleOutstanding || 0)}</p><p className="text-xs text-slate-400 md:hidden">Pending</p>{card.advanceCredit > 0 && <p className="text-xs text-emerald-600">Advance credit +{fmt(card.advanceCredit)}</p>}</div><ChevronDown size={16} className={`text-slate-400 transition-transform md:hidden ${expandedCardId === card._id ? 'rotate-180' : ''}`} /></div>
                 <div className="hidden text-right md:block">{card.availableLimit === null || card.availableLimit === undefined ? <span className="text-sm text-slate-400">Not set</span> : <p className={`font-bold ${card.availableLimit < 0 ? 'text-rose-600' : 'text-emerald-600'}`}><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.availableLimit)}</p>}</div>
                 <ChevronDown size={16} className={`hidden text-slate-400 transition-transform md:block ${expandedCardId === card._id ? 'rotate-180' : ''}`} />
               </button>
@@ -411,7 +411,7 @@ export default function CreditCards() {
                     <div><p className="text-xs text-slate-400">Card</p><p className="truncate font-medium text-slate-700">{card.lastFourDigits ? `•••• ${card.lastFourDigits}` : 'No digits'}</p><p className="text-xs text-slate-400">Cycle {card.cycleStartDay || ((card.cycleEndDay || card.statementDay || 14) === 31 ? 1 : (card.cycleEndDay || card.statementDay || 14) + 1)}–{card.cycleEndDay || card.statementDay || 14}</p></div>
                     <div><p className="text-xs text-slate-400">Available limit</p><p className={`font-bold ${card.availableLimit !== null && card.availableLimit < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{card.availableLimit === null || card.availableLimit === undefined ? 'Not set' : <><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(card.availableLimit)}</>}</p><p className="text-xs text-slate-400">{card.creditLimit === null || card.creditLimit === undefined ? 'Edit card to set limit' : `Limit ${fmt(card.creditLimit)}`}</p></div>
                   </div>
-                  <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3">
+                  <p className="mt-3 text-sm text-emerald-700">Advance payments this cycle: +{fmt(card.advancePayments || 0)}. To change a payment type, edit its record in Transfers.</p><div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3">
                     <button type="button" onClick={() => openEdit(card)} className="btn-secondary px-3 py-1.5 text-xs"><Edit2 size={13} /> Edit</button>
                     <button type="button" onClick={() => handleDelete(card._id)} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-100 px-3 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-50"><Trash2 size={13} /> Delete</button>
                   </div>

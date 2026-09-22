@@ -73,21 +73,30 @@ function statementPaymentWindow(card, cycleEnd) {
   return { paymentStart: cycleEnd, paymentEnd: statementDueDate(card, cycleEnd) };
 }
 
-async function paymentTotal(userId, cardId, paymentStart, paymentEnd) {
+async function paymentTotal(userId, cardId, paymentStart, paymentEnd, advance = false) {
   const result = await Transfer.aggregate([
     {
       $match: {
         userId,
         toCreditCardId: cardId,
         toAccountType: 'credit_card',
+        cardPaymentType: advance ? 'advance' : { $ne: 'advance' },
         // Payments made after a statement closes settle that closed statement.
         // They must not appear as credits in the following purchase cycle.
-        date: { $gt: paymentStart, $lte: paymentEnd },
+        date: { [advance ? '$gte' : '$gt']: paymentStart, $lte: paymentEnd },
       },
     },
     { $group: { _id: null, payments: { $sum: '$amount' }, count: { $sum: 1 } } },
   ]);
   return { payments: result[0]?.payments || 0, count: result[0]?.count || 0 };
+}
+
+async function cyclePaymentTotal(userId, cardId, cycleStart, cycleEnd, paymentEnd) {
+  const [statement, advance] = await Promise.all([
+    paymentTotal(userId, cardId, cycleEnd, paymentEnd),
+    paymentTotal(userId, cardId, cycleStart, new Date(Math.min(cycleEnd.getTime(), Date.now())), true),
+  ]);
+  return { payments: statement.payments + advance.payments, count: statement.count + advance.count };
 }
 
 function normalizeCycleDate(value, endOfDay = false) {
@@ -358,7 +367,7 @@ router.get('/cycles', async (req, res) => {
         const paymentWindow = statementPaymentWindow(card, cycle.cycleEnd);
         const [purchase, payment] = await Promise.all([
           purchaseTotal(req.user._id, card._id, cycle.cycleStart, cycle.cycleEnd),
-          paymentTotal(req.user._id, card._id, paymentWindow.paymentStart, paymentWindow.paymentEnd),
+          cyclePaymentTotal(req.user._id, card._id, cycle.cycleStart, cycle.cycleEnd, paymentWindow.paymentEnd),
         ]);
         cycles.push({
           ...cycle,
@@ -389,7 +398,7 @@ router.get('/reconciliation', async (req, res) => {
     const paymentWindow = statementPaymentWindow(card, cycleEnd);
     const [{ purchases, count }, { payments, count: paymentCount }, statement, expenses, transfers] = await Promise.all([
       purchaseTotal(req.user._id, card._id, cycleStart, cycleEnd),
-      paymentTotal(req.user._id, card._id, paymentWindow.paymentStart, paymentWindow.paymentEnd),
+      cyclePaymentTotal(req.user._id, card._id, cycleStart, cycleEnd, paymentWindow.paymentEnd),
       CreditCardStatement.findOne({ userId: req.user._id, creditCardId: card._id, cycleStart, cycleEnd }),
       Expense.find({
         userId: req.user._id,
@@ -405,7 +414,10 @@ router.get('/reconciliation', async (req, res) => {
         userId: req.user._id,
         toCreditCardId: card._id,
         toAccountType: 'credit_card',
-        date: { $gt: paymentWindow.paymentStart, $lte: paymentWindow.paymentEnd },
+        $or: [
+          { cardPaymentType: { $ne: 'advance' }, date: { $gt: paymentWindow.paymentStart, $lte: paymentWindow.paymentEnd } },
+          { cardPaymentType: 'advance', date: { $gte: cycleStart, $lte: new Date(Math.min(cycleEnd.getTime(), Date.now())) } },
+        ],
       })
         .populate('fromMemberId', 'name color role')
         .populate('fromSavingsAccountId', 'name bankName')
@@ -524,12 +536,14 @@ router.get('/summary', async (req, res) => {
         const cycle = cycleFor(card);
         const previousCycle = cycleFor(card, new Date(cycle.cycleStart.getTime() - 1));
         const previousPaymentWindow = statementPaymentWindow(card, previousCycle.cycleEnd);
-        const [purchase, previousPurchase, previousPayment] = await Promise.all([
+        const [purchase, previousPurchase, previousPayment, advancePayment, previousAdvance] = await Promise.all([
           purchaseTotal(req.user._id, card._id, cycle.cycleStart, cycle.cycleEnd),
           purchaseTotal(req.user._id, card._id, previousCycle.cycleStart, previousCycle.cycleEnd),
           paymentTotal(req.user._id, card._id, previousPaymentWindow.paymentStart, new Date()),
+          paymentTotal(req.user._id, card._id, cycle.cycleStart, new Date(), true),
+          paymentTotal(req.user._id, card._id, previousCycle.cycleStart, previousCycle.cycleEnd, true),
         ]);
-        const position = cardAccountPosition(previousPurchase.purchases, previousPayment.payments, purchase.purchases);
+        const position = cardAccountPosition(previousPurchase.purchases, previousPayment.payments + previousAdvance.payments, purchase.purchases, advancePayment.payments);
         const outstanding = position.totalOutstanding;
         return {
           ...card.toObject(),
@@ -538,11 +552,13 @@ router.get('/summary', async (req, res) => {
           cycleLabel: cycleLabel(cycle),
           cyclePurchases: purchase.purchases,
           cyclePayments: previousPayment.payments,
+          advancePayments: advancePayment.payments,
+          advanceCredit: Math.max(advancePayment.payments - purchase.purchases, 0),
           cycleOutstanding: outstanding,
           currentCycleOutstanding: position.currentOutstanding,
           previousCycleLabel: cycleLabel(previousCycle),
           previousStatementOutstanding: position.previousOutstanding,
-          availableLimit: card.creditLimit === null || card.creditLimit === undefined ? null : card.creditLimit - outstanding,
+          availableLimit: card.creditLimit === null || card.creditLimit === undefined ? null : Math.round((card.creditLimit - outstanding + Math.max(advancePayment.payments - purchase.purchases, 0)) * 100) / 100,
           cycleTransactionCount: purchase.count,
           cyclePaymentCount: previousPayment.count,
           // Compatibility aliases for the existing charts/totals while the card

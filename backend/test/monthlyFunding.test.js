@@ -191,6 +191,24 @@ test('card pending combines the settled prior statement with current purchases',
   });
 });
 
+test('only an explicitly marked advance reduces current-cycle pending', () => {
+  assert.equal(cardAccountPosition(81, 81, 81).totalOutstanding, 81);
+  assert.equal(cardAccountPosition(0, 0, 81, 81).totalOutstanding, 0);
+  assert.equal(cardAccountPosition(200, 0, 81, 81).totalOutstanding, 200);
+  assert.equal(cardAccountPosition(200, 200, 81, 50).totalOutstanding, 31);
+  assert.equal(cardAccountPosition(0, 0, 81, 100).currentOutstanding, 0);
+});
+
+test('advance payments cannot be consumed by a different closed cycle', () => {
+  const rows = [
+    { amount: 81, paid: 0, remaining: 81, cycleStart: new Date('2026-08-06'), cycleEnd: new Date('2026-09-05T23:59:59.999Z'), dueDate: new Date('2026-09-27') },
+    { amount: 81, paid: 0, remaining: 81, cycleStart: new Date('2026-09-06'), cycleEnd: new Date('2026-10-05T23:59:59.999Z'), dueDate: new Date('2026-10-27') },
+  ];
+  const result = allocatePaymentsToStatements(rows, [{ date: new Date('2026-09-13'), amount: 81, cardPaymentType: 'advance' }], new Date('2026-09-14'));
+  assert.equal(result[0].remaining, 81);
+  assert.equal(result[1].remaining, 0);
+});
+
 test('salary debit breakdown separates account and savings expenses after recoveries', () => {
   const expenses = [
     { _id: 'current', paymentMethod: 'current_account', amount: 500, description: 'Account debit' },
