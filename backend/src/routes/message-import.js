@@ -11,6 +11,8 @@ const Income = require('../models/Income');
 const MessageCategoryLearning = require('../models/MessageCategoryLearning');
 
 const CLASSIFICATIONS = new Set(['expense', 'income', 'transfer', 'refund', 'reminder', 'unknown']);
+const MAX_BATCH_LENGTH = 20000;
+const MAX_BATCH_TRANSACTIONS = 25;
 const STATUSES = new Set(['completed', 'pending', 'unknown']);
 const objectId = (value) => mongoose.isValidObjectId(value) ? String(value) : null;
 const cleanText = (value, max = 160) => typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -153,7 +155,11 @@ async function findDuplicates(userId, draft) {
 
 router.post('/analyze', async (req, res) => {
   try {
-    const message = cleanText(req.body.message, 4000);
+    const batch = req.body.batch === true;
+    const message = cleanText(req.body.message, batch ? MAX_BATCH_LENGTH + 1 : 4000);
+    if (batch && message.length > MAX_BATCH_LENGTH) {
+      return res.status(400).json({ error: `Paste up to ${MAX_BATCH_LENGTH.toLocaleString('en-US')} characters at a time.` });
+    }
     if (message.length < 8) return res.status(400).json({ error: 'Paste a complete bank or card message to analyze.' });
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey || apiKey === 'your_openai_api_key_here') {
@@ -182,7 +188,16 @@ router.post('/analyze', async (req, res) => {
     const learnedExamples = relevantLearnings(message, learnings, categoryIds, subCategoryIds);
     const model = process.env.OPENAI_MESSAGE_MODEL || process.env.OPENAI_MODEL || 'gpt-5-mini';
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: process.env.APP_TIMEZONE || 'Asia/Dubai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    const prompt = `You extract financial facts from a pasted bank/SMS notification for Dhanam.
+    const outputFields = 'classification, status, amount, currency, transactionDate, merchant, description, memberId, accountType, accountId, categoryId, subCategoryId, confidence, reasoning, warnings';
+    const outputInstructions = batch
+      ? `Return a JSON object with transactions (an array) and tooManyTransactions (a boolean).
+Extract each distinct transaction or notice in source order, even if notifications run together or span multiple lines.
+Keep the amount, merchant, date and account tied to their own notification. Do not split out fees, balances or limits unless they are separately reported transactions.
+Return an empty array when the text contains no recognizable notification or transaction.
+If there are more than ${MAX_BATCH_TRANSACTIONS} entries, set tooManyTransactions to true and return an empty array. Otherwise set it to false.
+Each transaction object must contain: ${outputFields}.`
+      : `Return JSON only with keys: ${outputFields}.`;
+    const prompt = `You extract financial facts from pasted bank/SMS notifications for Dhanam.
 This is semantic extraction, not template matching. Never invent an ID. Select IDs only from the supplied options.
 Classify as expense, income, transfer, refund, reminder, or unknown.
 status is completed only when the text says money was actually debited, credited, spent, received, or transferred. "due", "will be recovered", OTP, available balance and marketing messages are not completed transactions.
@@ -191,7 +206,7 @@ Use ISO 8601 for transactionDate. Today is ${today}; timezone is ${process.env.A
 For current accounts, accountId is the member ID. Choose a category only for an expense/refund when appropriate.
 For completed expenses, actively select the most specific suitable category and subcategory from the supplied list. Use Miscellaneous/Other only when no merchant purpose or transaction meaning supports any more specific option. Merchant meaning (for example Spotify as streaming or RTA as transport) is more important than generic bank wording.
 Past confirmed choices are user-specific examples. Prefer them when the merchant or purpose is similar, but still interpret the current message rather than blindly copying an unrelated example.
-Return JSON only with keys: classification, status, amount, currency, transactionDate, merchant, description, memberId, accountType, accountId, categoryId, subCategoryId, confidence, reasoning, warnings.
+${outputInstructions}
 
 Members: ${JSON.stringify(members.map((item) => ({ id: String(item._id), name: item.name, role: item.role })))}
 Accounts: ${JSON.stringify(accounts)}
@@ -201,9 +216,10 @@ User base currency: ${req.user.currency || 'AED'}
 
 Message:
 ${message}`;
-    const rawDraft = await callOpenAIJson({
+    const raw = await callOpenAIJson({
       apiKey,
       model,
+      maxCompletionTokens: batch ? 12000 : 1800,
       messages: [
         { role: 'system', content: 'Return one strict JSON object and no markdown.' },
         { role: 'user', content: prompt },
@@ -219,62 +235,76 @@ ${message}`;
       subCategoryIds,
       subCategoryParents: new Map(subCategories.map((item) => [String(item._id), String(item.categoryId)])),
     };
-    const draft = normalizeResult(rawDraft, context);
-    const learnedMatch = learnings
-      .filter((item) => normalizeMerchant(item.merchantLabel) === normalizeMerchant(draft.merchant))
-      .filter((item) => categoryIds.has(String(item.categoryId)))
-      .sort((a, b) => b.confirmationCount - a.confirmationCount)[0];
-    if (draft.classification === 'expense' && learnedMatch) {
-      draft.categoryId = String(learnedMatch.categoryId);
-      draft.subCategoryId = subCategoryIds.has(String(learnedMatch.subCategoryId)) ? String(learnedMatch.subCategoryId) : null;
-      draft.reasoning = `${draft.reasoning}${draft.reasoning ? ' ' : ''}Category follows your previously confirmed choice for this merchant.`;
+    const rawDrafts = batch ? raw.transactions : [raw];
+    if (batch && (raw.tooManyTransactions === true || rawDrafts?.length > MAX_BATCH_TRANSACTIONS)) {
+      return res.status(400).json({ error: `Paste up to ${MAX_BATCH_TRANSACTIONS} transactions at a time.` });
     }
-    const selectedCategory = categories.find((item) => String(item._id) === draft.categoryId);
-    const selectedSubCategory = subCategories.find((item) => String(item._id) === draft.subCategoryId);
-    const selectedCatchAll = /misc|other/i.test(selectedCategory?.name || '') || /misc|other/i.test(selectedSubCategory?.name || '');
-    if (draft.classification === 'expense' && !learnedMatch && selectedCatchAll && draft.merchant) {
-      try {
-        const specificCategories = categoryOptions
-          .filter((item) => !/misc|other/i.test(item.name))
-          .map((item) => ({ ...item, subcategories: item.subcategories.filter((sub) => !/misc|other/i.test(sub.name)) }));
-        const specificCategoryIds = new Set(specificCategories.map((item) => item.id));
-        const specificSubCategoryIds = new Set(specificCategories.flatMap((item) => item.subcategories.map((sub) => sub.id)));
-        const reconsidered = await callOpenAIJson({
-          apiKey,
-          model,
-          maxCompletionTokens: 600,
-          messages: [
-            {
-              role: 'system',
-              content: 'Select the most semantically appropriate specific category for an expense. Return JSON only.',
-            },
-            {
-              role: 'user',
-              content: `The first categorization used a catch-all category. Reconsider it using merchant purpose and the specific choices below.
-Return categoryId, subCategoryId, confidence, and reasoning. Use null only when no choice is defensible.
-Merchant: ${draft.merchant}
-Description: ${draft.description}
-Original message: ${message}
-Specific categories: ${JSON.stringify(specificCategories)}`,
-            },
-          ],
-        });
-        const reconsideredCategoryId = allowedId(reconsidered.categoryId, specificCategoryIds);
-        const reconsideredSubCategoryId = allowedId(reconsidered.subCategoryId, specificSubCategoryIds);
-        const reconsideredConfidence = Number(reconsidered.confidence) || 0;
-        const validSubcategory = !reconsideredSubCategoryId
-          || context.subCategoryParents.get(reconsideredSubCategoryId) === reconsideredCategoryId;
-        if (reconsideredCategoryId && validSubcategory && reconsideredConfidence >= 0.5) {
-          draft.categoryId = reconsideredCategoryId;
-          draft.subCategoryId = reconsideredSubCategoryId;
-          draft.reasoning = cleanText(reconsidered.reasoning, 400) || draft.reasoning;
-        }
-      } catch (refinementError) {
-        console.warn('Message category refinement skipped:', refinementError.message);
+    if (!Array.isArray(rawDrafts) || rawDrafts.some((item) => !item || typeof item !== 'object' || Array.isArray(item))) {
+      throw new Error('The AI did not return usable transaction drafts. Try a smaller paste.');
+    }
+
+    const transactions = await Promise.all(rawDrafts.map(async (rawDraft) => {
+      const draft = normalizeResult(rawDraft, context);
+      const learnedMatch = learnings
+        .filter((item) => normalizeMerchant(item.merchantLabel) === normalizeMerchant(draft.merchant))
+        .filter((item) => categoryIds.has(String(item.categoryId)))
+        .sort((a, b) => b.confirmationCount - a.confirmationCount)[0];
+      if (draft.classification === 'expense' && learnedMatch) {
+        draft.categoryId = String(learnedMatch.categoryId);
+        draft.subCategoryId = context.subCategoryParents.get(String(learnedMatch.subCategoryId)) === draft.categoryId
+          ? String(learnedMatch.subCategoryId) : null;
+        draft.warnings = draft.warnings.filter((warning) => warning !== 'Please choose an expense category.');
+        draft.reasoning = `${draft.reasoning}${draft.reasoning ? ' ' : ''}Category follows your previously confirmed choice for this merchant.`;
       }
-    }
-    const duplicates = await findDuplicates(req.user._id, draft);
-    res.json({ draft, duplicates, options: { members: members.map(({ _id, name }) => ({ id: String(_id), name })), accounts, categories: categoryOptions } });
+      const selectedCategory = categories.find((item) => String(item._id) === draft.categoryId);
+      const selectedSubCategory = subCategories.find((item) => String(item._id) === draft.subCategoryId);
+      const selectedCatchAll = /misc|other/i.test(selectedCategory?.name || '') || /misc|other/i.test(selectedSubCategory?.name || '');
+      if (rawDrafts.length === 1 && draft.classification === 'expense' && !learnedMatch && selectedCatchAll && draft.merchant) {
+        try {
+          const specificCategories = categoryOptions
+            .filter((item) => !/misc|other/i.test(item.name))
+            .map((item) => ({ ...item, subcategories: item.subcategories.filter((sub) => !/misc|other/i.test(sub.name)) }));
+          const specificCategoryIds = new Set(specificCategories.map((item) => item.id));
+          const specificSubCategoryIds = new Set(specificCategories.flatMap((item) => item.subcategories.map((sub) => sub.id)));
+          const reconsidered = await callOpenAIJson({
+            apiKey,
+            model,
+            maxCompletionTokens: 600,
+            messages: [
+              {
+                role: 'system',
+                content: 'Select the most semantically appropriate specific category for an expense. Return JSON only.',
+              },
+              {
+                role: 'user',
+                content: `The first categorization used a catch-all category. Reconsider it using merchant purpose and the specific choices below.
+  Return categoryId, subCategoryId, confidence, and reasoning. Use null only when no choice is defensible.
+  Merchant: ${draft.merchant}
+  Description: ${draft.description}
+  Original message: ${message}
+  Specific categories: ${JSON.stringify(specificCategories)}`,
+              },
+            ],
+          });
+          const reconsideredCategoryId = allowedId(reconsidered.categoryId, specificCategoryIds);
+          const reconsideredSubCategoryId = allowedId(reconsidered.subCategoryId, specificSubCategoryIds);
+          const reconsideredConfidence = Number(reconsidered.confidence) || 0;
+          const validSubcategory = !reconsideredSubCategoryId
+            || context.subCategoryParents.get(reconsideredSubCategoryId) === reconsideredCategoryId;
+          if (reconsideredCategoryId && validSubcategory && reconsideredConfidence >= 0.5) {
+            draft.categoryId = reconsideredCategoryId;
+            draft.subCategoryId = reconsideredSubCategoryId;
+            draft.reasoning = cleanText(reconsidered.reasoning, 400) || draft.reasoning;
+          }
+        } catch (refinementError) {
+          console.warn('Message category refinement skipped:', refinementError.message);
+        }
+      }
+      const duplicates = await findDuplicates(req.user._id, draft);
+      return { draft, duplicates };
+    }));
+    const options = { members: members.map(({ _id, name }) => ({ id: String(_id), name })), accounts, categories: categoryOptions };
+    res.json(batch ? { transactions, options } : { ...transactions[0], options });
   } catch (err) {
     console.error('Message import analysis failed:', err.message);
     res.status(400).json({ error: err.message });

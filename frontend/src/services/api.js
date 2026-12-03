@@ -103,7 +103,7 @@ export const monthlyStatementApi = {
 };
 
 export const messageImportApi = {
-  analyze: (message) => api.post('/message-import/analyze', { message }),
+  analyze: (message) => api.post('/message-import/analyze', { message, batch: true }),
   feedback: (data) => api.post('/message-import/feedback', data),
 };
 

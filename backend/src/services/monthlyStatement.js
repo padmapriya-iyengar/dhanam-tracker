@@ -6,6 +6,13 @@ const Transfer = require('../models/Transfer');
 
 const id = (value) => value?._id?.toString?.() || value?.toString?.() || '';
 const name = (value, fallback = '') => value?.name || fallback;
+const statementDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: process.env.APP_TIMEZONE || 'Asia/Dubai', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const accountKey = (type, value) => id(value) ? `${type}:${id(value)}` : '';
+const incomeAccountKey = (row) => row.savingsAccountId
+  ? accountKey('savings', row.savingsAccountId)
+  : accountKey('current', row.memberId);
 
 function accountLabel(type, member, savings, card) {
   if (type === 'current') return `${name(member, 'Household')} current account`;
@@ -14,17 +21,68 @@ function accountLabel(type, member, savings, card) {
   return String(type || 'Account').replaceAll('_', ' ');
 }
 
-function totalsFor(activities) {
-  return activities.reduce((totals, row) => {
-    if (row.type === 'income') totals.income += row.amount;
-    if (row.type === 'expense') totals.expenses += row.amount;
-    if (row.type === 'recovery') totals.recoveries += row.amount;
-    if (row.type === 'transfer') totals.transfers += row.amount;
-    return totals;
-  }, { income: 0, expenses: 0, recoveries: 0, transfers: 0 });
+function matchesAccount(accounts, type, value) {
+  return accounts.has(accountKey(type, value));
 }
 
-async function monthlyStatement(userId, month, year) {
+function matchesExpenseAccount(row, accounts) {
+  if (!accounts.size) return true;
+  if (row.creditCardId || row.paymentMethod === 'credit_card') return matchesAccount(accounts, 'credit_card', row.creditCardId);
+  if (row.savingsAccountId || row.paymentMethod === 'savings') return matchesAccount(accounts, 'savings', row.savingsAccountId);
+  return matchesAccount(accounts, 'current', row.memberId);
+}
+
+function transferAccount(row, side) {
+  const type = row[`${side}AccountType`];
+  const member = row[`${side}MemberId`];
+  const savings = row[`${side}SavingsAccountId`];
+  const card = row[`${side}CreditCardId`];
+  const value = type === 'current' ? member : type === 'savings' ? savings : card;
+  return { key: accountKey(type, value), label: accountLabel(type, member, savings, card), owner: member || value?.memberId };
+}
+
+function withoutRecordedTransferCredits(incomes, transfers) {
+  const matches = new Map();
+  const creditKey = (account, row) => `${account}|${statementDay.format(new Date(row.date))}|${row.amount}`;
+
+  for (const row of transfers) {
+    const { key } = transferAccount(row, 'to');
+    if (!key) continue;
+    const match = creditKey(key, row);
+    matches.set(match, (matches.get(match) || 0) + 1);
+  }
+
+  const candidates = new Map();
+  for (const row of incomes) {
+    if (!/\b(?:remittance|(?:(?:inward|incoming|bank|funds?)\s+transfer)|transfer\s+(?:in|from|received))\b/i.test(`${row.source || ''} ${row.description || ''}`)) continue;
+    const account = incomeAccountKey(row);
+    if (!account) continue;
+    const match = creditKey(account, row);
+    if (!matches.has(match)) continue;
+    if (!candidates.has(match)) candidates.set(match, []);
+    candidates.get(match).push(row);
+  }
+
+  // Leave ambiguous groups visible rather than guessing which credit matches.
+  const duplicates = new Set();
+  for (const [match, rows] of candidates) {
+    if (rows.length === matches.get(match)) rows.forEach((row) => duplicates.add(row));
+  }
+  return incomes.filter((row) => !duplicates.has(row));
+}
+
+const emptyTotals = () => ({ income: 0, expenses: 0, recoveries: 0, transfers: 0, netCashFlow: 0 });
+
+function addActivity(totals, row) {
+  if (row.type === 'income') totals.income += row.amount;
+  if (row.type === 'expense') totals.expenses += row.amount;
+  if (row.type === 'recovery') totals.recoveries += row.amount;
+  if (row.type === 'transfer') totals.transfers += row.amount;
+  totals.netCashFlow += row.signedAmount;
+}
+
+async function monthlyStatement(userId, month, year, accountKeys = []) {
+  const accounts = new Set(accountKeys);
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 1);
   const dateFilter = { $gte: start, $lt: end };
@@ -56,59 +114,61 @@ async function monthlyStatement(userId, month, year) {
   ]);
 
   const activities = [
-    ...expenses.map((row) => ({
+    ...expenses.filter((row) => matchesExpenseAccount(row, accounts)).map((row) => ({
       id: `expense:${id(row)}`, recordId: id(row), type: 'expense', date: row.date,
       memberId: id(row.memberId), member: name(row.memberId, 'Unassigned'), memberColor: row.memberId?.color,
       description: row.description || row.categoryId?.name || 'Expense', category: name(row.categoryId, 'Uncategorized'),
       subCategory: name(row.subCategoryId), account: row.creditCardId ? `${row.creditCardId.bankName || ''} ${row.creditCardId.name}`.trim() : row.savingsAccountId?.name || String(row.paymentMethod || '').replaceAll('_', ' '),
       amount: row.amount, signedAmount: -row.amount, notes: row.notes || '', internal: false,
     })),
-    ...incomes.map((row) => ({
+    ...withoutRecordedTransferCredits(incomes, transfers)
+      .filter((row) => !accounts.size || accounts.has(incomeAccountKey(row))).map((row) => ({
       id: `income:${id(row)}`, recordId: id(row), type: 'income', date: row.date,
       memberId: id(row.memberId), member: name(row.memberId, 'Unassigned'), memberColor: row.memberId?.color,
       description: row.description || row.source || 'Income', category: row.source || 'Income', subCategory: '',
       account: row.savingsAccountId?.name || `${name(row.memberId, 'Household')} current account`, amount: row.amount, signedAmount: row.amount, notes: '', internal: false,
     })),
-    ...transfers.map((row) => {
-      const from = accountLabel(row.fromAccountType, row.fromMemberId, row.fromSavingsAccountId, row.fromCreditCardId);
-      const to = accountLabel(row.toAccountType, row.toMemberId, row.toSavingsAccountId, row.toCreditCardId);
-      const owner = row.fromMemberId || row.fromSavingsAccountId?.memberId || row.fromCreditCardId?.memberId
-        || row.toMemberId || row.toSavingsAccountId?.memberId || row.toCreditCardId?.memberId;
-      return {
+    ...transfers.flatMap((row) => {
+      const from = transferAccount(row, 'from');
+      const to = transferAccount(row, 'to');
+      const outgoing = accounts.has(from.key);
+      const incoming = accounts.has(to.key);
+      if (accounts.size && !outgoing && !incoming) return [];
+      const owner = (incoming && !outgoing ? to.owner : from.owner) || from.owner || to.owner;
+      return [{
         id: `transfer:${id(row)}`, recordId: id(row), type: 'transfer', date: row.date,
-        memberId: id(owner), member: name(owner, name(row.fromMemberId, name(row.toMemberId, 'Household'))), memberColor: owner?.color,
+        memberId: id(owner), member: name(owner, 'Household'), memberColor: owner?.color,
         description: row.description || 'Transfer', category: row.budgetTreatment === 'card_payment' ? 'Card payment' : 'Transfer', subCategory: '',
-        account: `${from} -> ${to}`, amount: row.amount, signedAmount: 0, notes: row.notes || '', internal: true,
-      };
+        account: `${from.label} -> ${to.label}`, amount: row.amount,
+        signedAmount: (Number(incoming) - Number(outgoing)) * row.amount, notes: row.notes || '', internal: true,
+      }];
     }),
-    ...recoveries.filter((row) => row.expenseId).map((row) => ({
+    ...recoveries.filter((row) => row.expenseId && matchesExpenseAccount(row.expenseId, accounts)).map((row) => ({
       id: `recovery:${id(row)}`, recordId: id(row), type: 'recovery', date: row.date,
       memberId: id(row.expenseId.memberId), member: name(row.expenseId.memberId, 'Unassigned'), memberColor: row.expenseId.memberId?.color,
       description: row.notes || 'Expense recovery', category: name(row.expenseId.categoryId, 'Recovery'), subCategory: '',
       account: String(row.source || 'other').replaceAll('_', ' '), amount: row.amount, signedAmount: row.amount, notes: '', internal: false,
     })),
-  ].sort((a, b) => new Date(a.date) - new Date(b.date) || a.id.localeCompare(b.id));
+  ].sort((a, b) => new Date(b.date) - new Date(a.date) || a.id.localeCompare(b.id));
 
   const existingSubscriptionIds = new Set(expenses.map((row) => id(row.subscriptionId)).filter(Boolean));
-  const pending = subscriptions.filter((row) => !existingSubscriptionIds.has(id(row))).map((row) => ({
+  const pending = subscriptions.filter((row) => !existingSubscriptionIds.has(id(row)) && matchesExpenseAccount(row, accounts)).map((row) => ({
     id: id(row), name: row.name, memberId: id(row.memberId), member: name(row.memberId, 'Unassigned'), memberColor: row.memberId?.color,
     dayOfMonth: row.dayOfMonth, amount: row.amount, category: name(row.categoryId), subCategory: name(row.subCategoryId),
   })).sort((a, b) => a.dayOfMonth - b.dayOfMonth || a.name.localeCompare(b.name));
 
   const memberMap = new Map();
-  activities.forEach((row) => {
-    if (!row.memberId) return;
-    if (!memberMap.has(row.memberId)) memberMap.set(row.memberId, { memberId: row.memberId, name: row.member, color: row.memberColor, income: 0, expenses: 0, recoveries: 0, transfers: 0 });
-    const totals = memberMap.get(row.memberId);
-    if (row.type === 'income') totals.income += row.amount;
-    if (row.type === 'expense') totals.expenses += row.amount;
-    if (row.type === 'recovery') totals.recoveries += row.amount;
-    if (row.type === 'transfer') totals.transfers += row.amount;
-  });
-  const totals = totalsFor(activities);
-  totals.netCashFlow = totals.income + totals.recoveries - totals.expenses;
+  const totals = emptyTotals();
+  for (const row of activities) {
+    addActivity(totals, row);
+    if (!row.memberId) continue;
+    if (!memberMap.has(row.memberId)) {
+      memberMap.set(row.memberId, { memberId: row.memberId, name: row.member, color: row.memberColor, ...emptyTotals() });
+    }
+    addActivity(memberMap.get(row.memberId), row);
+  }
 
-  return { period: { month, year, start, end: new Date(end.getTime() - 1) }, totals, members: [...memberMap.values()].map((row) => ({ ...row, netCashFlow: row.income + row.recoveries - row.expenses })), activities, pending };
+  return { period: { month, year, start, end: new Date(end.getTime() - 1) }, totals, members: [...memberMap.values()], activities, pending };
 }
 
 module.exports = monthlyStatement;

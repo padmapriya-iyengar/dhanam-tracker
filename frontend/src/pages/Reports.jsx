@@ -209,7 +209,10 @@ export default function Reports() {
         reportsApi.get(queryParams),
         reportsApi.getTrend({ months: 12, excludeRecurring }),
       ]);
-      setReport(r.data);
+      setReport({
+        ...r.data,
+        expenseByCategory: [...(r.data.expenseByCategory || [])].sort((a, b) => Number(b.total || 0) - Number(a.total || 0)),
+      });
       setTrend(t.data);
     } finally {
       setLoading(false);
@@ -231,7 +234,10 @@ export default function Reports() {
         categoryIds: categoryIds.join(','),
         subCategoryIds: subCategoryIds.join(','),
       });
-      setCustomReport(data);
+      setCustomReport({
+        ...data,
+        bySubCategory: [...(data.bySubCategory || [])].sort((a, b) => Number(b.total || 0) - Number(a.total || 0)),
+      });
     } finally {
       setCustomLoading(false);
     }

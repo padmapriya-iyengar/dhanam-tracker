@@ -48,7 +48,9 @@ export default function Income() {
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ ...emptyForm, memberId: members[0]?._id || '' });
+    const today = new Date();
+    const fundingDate = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    setForm({ ...emptyForm, memberId: members[0]?._id || '', date: format(today, 'yyyy-MM-dd'), fundingMonth: fundingDate.getMonth() + 1, fundingYear: fundingDate.getFullYear(), fundingOverride: false });
     setWizardStep(0);
     setSaveError('');
     setModalOpen(true);
@@ -72,6 +74,35 @@ export default function Income() {
     setSaveError('');
     setModalOpen(true);
   };
+
+  const updateIncomeTiming = (updates) => {
+    setForm((current) => {
+      const next = { ...current, ...updates };
+      if (next.fundingOverride || !next.date) return next;
+      const date = new Date(`${next.date}T12:00:00`);
+      if (Number.isNaN(date.getTime())) return next;
+      const fundingDate = /^salary$/i.test(next.source) ? new Date(date.getFullYear(), date.getMonth() + 1, 1) : date;
+      return { ...next, fundingMonth: fundingDate.getMonth() + 1, fundingYear: fundingDate.getFullYear() };
+    });
+  };
+
+  const renderFundingFields = (prefix) => (
+    <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 space-y-2">
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor={`${prefix}-funding-month`}>Funds which month?</label>
+          <select id={`${prefix}-funding-month`} className="input" value={form.fundingMonth} onChange={(e) => setForm((current) => ({ ...current, fundingMonth: +e.target.value, fundingOverride: true }))}>
+            {months.map((month) => <option key={month.value} value={month.value}>{month.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor={`${prefix}-funding-year`}>Funding year</label>
+          <input id={`${prefix}-funding-year`} className="input" type="number" value={form.fundingYear} onChange={(e) => setForm((current) => ({ ...current, fundingYear: e.target.value, fundingOverride: true }))} required min="1900" max="9999" step="1" />
+        </div>
+      </div>
+      <p className="text-xs text-slate-500">Choose the month this income funds. Salary defaults to the following month; other income defaults to its transaction month. The transaction date stays unchanged.</p>
+    </div>
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -128,12 +159,12 @@ export default function Income() {
             <label htmlFor="inc-wizard-amount" className="label">Amount</label>
             <div className="flex items-center gap-2">
               <DirhamSymbol className="h-7 w-auto text-slate-500" />
-              <input id="inc-wizard-amount" type="number" className="input text-2xl font-bold" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required min="1" placeholder="0" inputMode="decimal" />
+              <input id="inc-wizard-amount" type="number" className="input text-2xl font-bold" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required min="0.01" step="0.01" placeholder="0" inputMode="decimal" />
             </div>
           </div>
           <div>
             <label htmlFor="inc-wizard-date" className="label">Date</label>
-            <input id="inc-wizard-date" type="date" className="input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required />
+            <input id="inc-wizard-date" type="date" className="input" value={form.date} onChange={(e) => updateIncomeTiming({ date: e.target.value })} required />
           </div>
         </div>
       );
@@ -156,7 +187,7 @@ export default function Income() {
           <p className="text-sm font-semibold text-slate-800">What is the source?</p>
           <div className="grid grid-cols-1 gap-2">
             {SOURCES.map((source) => (
-              <button key={source} type="button" className={optionClass(form.source === source)} onClick={() => { const date = new Date(`${form.date}T12:00:00`); const fundingDate = source === 'Salary' ? new Date(date.getFullYear(), date.getMonth() + 1, 1) : date; setForm({ ...form, source, fundingMonth: fundingDate.getMonth() + 1, fundingYear: fundingDate.getFullYear() }); }}>
+              <button key={source} type="button" className={optionClass(form.source === source)} onClick={() => updateIncomeTiming({ source })}>
                 <span className="font-semibold">{source}</span>
               </button>
             ))}
@@ -194,11 +225,7 @@ export default function Income() {
           <label htmlFor="inc-wizard-description" className="label">Description</label>
           <input id="inc-wizard-description" type="text" className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g. June salary" />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className="label">Funds which month?</label><select className="input" value={form.fundingMonth} onChange={(e) => setForm({ ...form, fundingMonth: +e.target.value, fundingOverride: true })}>{months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select></div>
-          <div><label className="label">Funding year</label><input className="input" type="number" value={form.fundingYear} onChange={(e) => setForm({ ...form, fundingYear: +e.target.value, fundingOverride: true })} /></div>
-        </div>
-        <p className="text-xs text-slate-400">Salary automatically funds the following month. You can override it here; the actual transaction date stays unchanged.</p>
+        {renderFundingFields('inc-wizard')}
         <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs text-slate-500">
           <div className="flex justify-between gap-3 py-1"><span>Amount</span><strong className="text-slate-800"><DirhamSymbol className="h-[0.8em] w-auto inline align-middle mr-0.5" />{fmt(form.amount || 0)}</strong></div>
           <div className="flex justify-between gap-3 py-1"><span>Member</span><strong className="text-slate-800">{selectedMember?.name || '-'}</strong></div>
@@ -400,20 +427,22 @@ export default function Income() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="inc-amount" className="label">Amount (<DirhamSymbol className="h-[0.75em] w-auto inline align-middle" />) *</label>
-              <input id="inc-amount" type="number" className="input" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required min="1" placeholder="0" />
+              <input id="inc-amount" type="number" className="input" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required min="0.01" step="0.01" placeholder="0" inputMode="decimal" />
             </div>
             <div>
               <label htmlFor="inc-date" className="label">Date *</label>
-              <input id="inc-date" type="date" className="input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required />
+              <input id="inc-date" type="date" className="input" value={form.date} onChange={(e) => updateIncomeTiming({ date: e.target.value })} required />
             </div>
           </div>
 
           <div>
             <label htmlFor="inc-source" className="label">Source *</label>
-            <select id="inc-source" className="input" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} required>
+            <select id="inc-source" className="input" value={form.source} onChange={(e) => updateIncomeTiming({ source: e.target.value })} required>
               {SOURCES.map((s) => <option key={s}>{s}</option>)}
             </select>
           </div>
+
+          {renderFundingFields('inc')}
 
           <TagInput value={form.tags} onChange={(tags) => setForm((current) => ({ ...current, tags }))} suggestions={existingTags} suggestionsError={tagsError} />
 
