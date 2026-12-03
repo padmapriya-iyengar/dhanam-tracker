@@ -341,7 +341,7 @@ async function cardBudgets(userId, args = {}) {
 
   const [cards, budgets, spend, payments] = await Promise.all([
     CreditCard.find({ userId, isActive: true }).populate('memberId', 'name color role').sort({ bankName: 1 }),
-    CreditCardBudget.find({ userId, month, year }),
+    CreditCardBudget.findEffectiveForMonth(userId, month, year),
     Expense.aggregate([
       ...netExpenseStages({ userId, paymentMethod: 'credit_card', date: { $gte: range.start, $lte: range.end } }),
       { $group: { _id: '$creditCardId', total: { $sum: '$netAmount' }, grossTotal: { $sum: '$amount' }, recoveredAmount: { $sum: '$recoveredForBudget' }, count: { $sum: 1 } } },

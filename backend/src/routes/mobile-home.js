@@ -180,7 +180,7 @@ async function recentActivity(userId, memberId) {
 async function attentionFeed(userId, memberId, window, summary, accounts) {
   const [cards, budgets, subscriptions, goals] = await Promise.all([
     CreditCard.find({ userId, isActive: true, ...(memberId ? { memberId } : {}) }),
-    CreditCardBudget.find({ userId, month: window.month, year: window.year }),
+    CreditCardBudget.findEffectiveForMonth(userId, window.month, window.year),
     Subscription.find({ userId, isActive: true, ...(memberId ? { memberId } : {}) }),
     CategoryGoal.find({ userId }),
   ]);

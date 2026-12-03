@@ -175,7 +175,7 @@ router.get('/budgets', async (req, res) => {
       .sort({ memberId: 1, bankName: 1 });
 
     const [budgets, spend, payments] = await Promise.all([
-      CreditCardBudget.find({ userId: req.user._id, month, year }),
+      CreditCardBudget.findEffectiveForMonth(req.user._id, month, year),
       Expense.aggregate([
         ...netCreditCardExpenseStages({ userId: req.user._id, paymentMethod: 'credit_card', date: { $gte: start, $lte: end } }),
         {
@@ -262,6 +262,7 @@ router.put('/:id/budget', async (req, res) => {
         month,
         year,
         budgetAmount,
+        manuallySet: true,
         notes: req.body.notes || '',
       },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }

@@ -28,6 +28,22 @@ function Money({ value, className = '' }) {
   );
 }
 
+function ExpenseTransactionList({ items }) {
+  return (
+    <ul className="divide-y divide-slate-100">
+      {items.map((item) => (
+        <li key={item._id} className="flex items-start justify-between gap-4 py-3 text-sm">
+          <div className="min-w-0">
+            <p className="break-words font-medium text-slate-800">{item.description || 'Expense'}</p>
+            <p className="text-xs text-slate-500">{format(new Date(item.date), 'dd MMM yyyy')}</p>
+          </div>
+          <Money value={item.netAmount} className="shrink-0 font-semibold text-slate-700" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function statusClass(status) {
   if (status === 'over') return 'bg-rose-50 text-rose-600 border-rose-100';
   if (status === 'watch') return 'bg-amber-50 text-amber-600 border-amber-100';
@@ -79,7 +95,7 @@ export default function Dashboard() {
     try {
       const params = { month: nextMonth, year: nextYear };
       const [reportResult, budgetResult, savingsResult] = await Promise.all([
-        reportsApi.get({ period: 'monthly', ...params }),
+        reportsApi.get({ period: 'monthly', ...params, includeAccountExpenses: true, includeCreditCardExpenses: true }),
         creditCardsApi.getBudgets(params),
         savingsApi.getAll(params),
         loadBalance(params),
@@ -137,6 +153,38 @@ export default function Dashboard() {
   if (loading) return <LoadingSpinner />;
 
   const summary = report?.summary || {};
+  const creditCardExpenseItems = report?.creditCardExpenseItems || [];
+  const creditCardSavingsItems = report?.creditCardSavingsItems || [];
+  const savingsExpenseItems = report?.savingsExpenseItems || [];
+  const showingCardSavings = detailModal === 'creditCardSavings';
+  const showingCardExpenses = showingCardSavings || detailModal === 'creditCardExpenses';
+  const showingSavingsExpenses = detailModal === 'savingsExpenses';
+  const expenseItems = showingCardSavings ? creditCardSavingsItems : showingCardExpenses ? creditCardExpenseItems : report?.accountExpenseItems || [];
+  const expenseTitles = {
+    accountExpenses: 'Account expenses',
+    savingsExpenses: 'Savings expenses',
+    creditCardExpenses: 'Credit card expenses',
+    creditCardSavings: 'Credit card savings',
+  };
+  const expenseTitle = expenseTitles[detailModal];
+  const expenseGroups = new Map();
+  for (const item of expenseItems) {
+    const card = item.creditCardId;
+    const isSavings = item.paymentMethod === 'savings';
+    const key = showingCardExpenses ? card?._id || 'unknown-card' : item.accountKey || (isSavings ? 'savings' : 'current');
+    let group = expenseGroups.get(key);
+    if (!group) {
+      const cardLabel = card?.lastFourDigits ? `${card.name} · •••• ${card.lastFourDigits}` : card?.name || 'Card unavailable';
+      const accountLabel = item.accountName || (isSavings ? 'Savings account' : 'Current account');
+      group = { key, label: showingCardExpenses ? cardLabel : accountLabel, items: [], subtotal: 0 };
+      expenseGroups.set(key, group);
+    }
+    group.items.push(item);
+    group.subtotal += item.netAmount;
+  }
+  const orderedExpenseGroups = [...expenseGroups.values()].sort((a, b) => showingCardExpenses
+    ? b.subtotal - a.subtotal
+    : a.label.localeCompare(b.label));
   const funding = report?.funding || {};
   const budgetRows = budgets?.rows || [];
   const budgetTotals = budgets?.totals || { budgeted: 0, spent: 0, recoveredAmount: 0, paid: 0, balance: 0 };
@@ -214,6 +262,41 @@ export default function Dashboard() {
       <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
         <p className="text-sm font-semibold text-slate-700">Personal record keeping</p>
         <p className="mt-1 text-xs leading-relaxed text-slate-500">PockIt is a personal record-keeping application. It does not provide banking, payment processing, lending, investment, or money transfer services.</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <button type="button" onClick={() => setDetailModal('accountExpenses')} className="group rounded-lg border border-slate-100 bg-white p-4 text-left transition hover:border-indigo-200 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-200">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Account expenses</p>
+            <ChevronRight size={17} className="text-indigo-500 transition-transform group-hover:translate-x-0.5" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-slate-800"><Money value={summary.accountExpenses} /></p>
+          <p className="mt-1 text-xs text-slate-500">Account spending and credit card payments · View transactions</p>
+        </button>
+        <button type="button" onClick={() => setDetailModal('savingsExpenses')} className="group rounded-lg border border-emerald-100 bg-emerald-50 p-4 text-left transition hover:border-emerald-200 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-200">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Savings expenses</p>
+            <ChevronRight size={17} className="text-emerald-500 transition-transform group-hover:translate-x-0.5" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-emerald-700"><Money value={summary.savingsExpenses} /></p>
+          <p className="mt-1 text-xs text-emerald-700">{savingsExpenseItems.length} {savingsExpenseItems.length === 1 ? 'transaction' : 'transactions'} tagged #savings</p>
+        </button>
+        <button type="button" onClick={() => setDetailModal('creditCardExpenses')} className="group rounded-lg border border-violet-100 bg-violet-50 p-4 text-left transition hover:border-violet-200 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-violet-200">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Credit card expenses</p>
+            <ChevronRight size={17} className="text-violet-500 transition-transform group-hover:translate-x-0.5" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-violet-700"><Money value={summary.creditCardExpenses} /></p>
+          <p className="mt-1 text-xs text-violet-600">{creditCardExpenseItems.length} {creditCardExpenseItems.length === 1 ? 'transaction' : 'transactions'} with unrecovered amounts</p>
+        </button>
+        <button type="button" onClick={() => setDetailModal('creditCardSavings')} className="group rounded-lg border border-teal-100 bg-teal-50 p-4 text-left transition hover:border-teal-200 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-200">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">Credit card savings</p>
+            <ChevronRight size={17} className="text-teal-500 transition-transform group-hover:translate-x-0.5" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-teal-700"><Money value={summary.creditCardSavings} /></p>
+          <p className="mt-1 text-xs text-teal-700">{creditCardSavingsItems.length} {creditCardSavingsItems.length === 1 ? 'transaction' : 'transactions'} tagged #savings</p>
+        </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -483,6 +566,38 @@ export default function Dashboard() {
       </CollapsibleSection>
 
       <CategoryGoalsWidget expenseByCategory={expenseByCategory} />
+
+      <Modal isOpen={Boolean(expenseTitle)} onClose={() => setDetailModal(null)} title={`${expenseTitle} · ${selectedLabel}`} size="lg">
+        <div className="flex items-center justify-between gap-4 rounded-lg bg-slate-50 p-4">
+          <span className="text-sm font-medium text-slate-600">Total after recoveries</span>
+          <Money value={summary[detailModal]} className="font-bold text-slate-800" />
+        </div>
+        {showingSavingsExpenses ? (
+          savingsExpenseItems.length
+            ? <ExpenseTransactionList items={savingsExpenseItems} />
+            : <p className="py-4 text-sm text-slate-500">No expenses tagged #savings for this month.</p>
+        ) : expenseItems.length === 0 ? (
+          <p className="py-4 text-sm text-slate-500">{showingCardSavings ? 'No unrecovered credit card expenses tagged #savings for this month.' : showingCardExpenses ? 'No credit card expenses with unrecovered amounts for this month.' : 'No account expenses for this month.'}</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {orderedExpenseGroups.map(({ key, label, items, subtotal }) => (
+              <details key={key} className="group rounded-lg border border-slate-200">
+                <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg px-4 py-3 hover:bg-slate-50 focus-visible:outline-indigo-500 [&::-webkit-details-marker]:hidden">
+                  <ChevronDown size={16} aria-hidden="true" className="shrink-0 -rotate-90 text-slate-500 group-open:rotate-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-slate-800">{label}</span>
+                    <span className="block text-xs text-slate-500">{items.length} {items.length === 1 ? 'transaction' : 'transactions'}</span>
+                  </span>
+                  <Money value={subtotal} className="shrink-0 text-sm font-bold text-slate-800" />
+                </summary>
+                <div className="border-t border-slate-100 px-4">
+                  <ExpenseTransactionList items={items} />
+                </div>
+              </details>
+            ))}
+          </div>
+        )}
+      </Modal>
 
       <Modal isOpen={detailModal === 'salary'} onClose={() => setDetailModal(null)} title={`Salary left to use · ${selectedLabel}`} size="lg">
         <div className="space-y-5">

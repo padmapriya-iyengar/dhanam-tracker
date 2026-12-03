@@ -3,8 +3,10 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const Expense = require('../models/Expense');
 const Income = require('../models/Income');
+const Transfer = require('../models/Transfer');
 const Subscription = require('../models/Subscription');
 const SubCategory = require('../models/SubCategory');
+const SavingsAccount = require('../models/SavingsAccount');
 const monthlyFunding = require('../services/monthlyFunding');
 
 const ALWAYS_EXCLUDED_RECURRING_SUB_CATEGORIES = [
@@ -12,6 +14,9 @@ const ALWAYS_EXCLUDED_RECURRING_SUB_CATEGORIES = [
   'Local Transfer',
   'Home Improvement',
 ];
+const SAVINGS_EXPENSE_TAGS = ['savings', '#savings'];
+const IGNORED_EXPENSE_TAGS = ['ignore', '#ignore'];
+const isSavingsTagged = (tags) => tags?.some((tag) => SAVINGS_EXPENSE_TAGS.includes(tag));
 
 function getDateRange(query) {
   const { period, date, month, year, week, quarter, half } = query;
@@ -122,7 +127,20 @@ function expenseMatch(userId, start, end, recurringFilter = {}) {
   return { userId, date: { $gte: start, $lte: end }, ...recurringFilter };
 }
 
-function netExpenseStages(match) {
+function expenseSourceAccount(isSavings, member, savingsAccount) {
+  if (isSavings) {
+    const name = savingsAccount?.name || 'Savings account';
+    const suffix = savingsAccount?.lastFourDigits ? ` · •••• ${savingsAccount.lastFourDigits}` : '';
+    return { accountKey: `savings:${savingsAccount?._id || 'unknown'}`, accountName: name + suffix };
+  }
+
+  return {
+    accountKey: `current:${member?._id || 'unknown'}`,
+    accountName: member?.name ? `${member.name} · Current account` : 'Current account',
+  };
+}
+
+function netExpenseStages(match, { includeAllRecoveries = false } = {}) {
   return [
     { $match: match },
     {
@@ -135,7 +153,7 @@ function netExpenseStages(match) {
               $expr: {
                 $and: [
                   { $eq: ['$expenseId', '$$expenseId'] },
-                  { $eq: ['$budgetTreatment', 'reduce_expense'] },
+                  ...(includeAllRecoveries ? [] : [{ $eq: ['$budgetTreatment', 'reduce_expense'] }]),
                 ],
               },
             },
@@ -265,11 +283,15 @@ router.get('/', async (req, res) => {
     const { start, end, prevStart, prevEnd } = dateRange;
     const recurringFilter = await recurringExpenseFilter(req.user._id, req.query);
 
+    const includeAccountExpenses = req.query.includeAccountExpenses === 'true';
     const [
       expenseByCategory,
       expenseByMember,
       incomeByMember,
       totalExpense,
+      matchedExpenses,
+      cardPayments,
+      matchedCardExpenses,
       totalIncome,
       prevTotalExpense,
       prevTotalIncome,
@@ -298,6 +320,46 @@ router.get('/', async (req, res) => {
         { $project: { _id: 0, memberId: '$_id', name: '$member.name', color: '$member.color', total: 1 } },
       ]),
       getExpenseAggregate(req.user._id, { start, end }, recurringFilter),
+      includeAccountExpenses ? Expense.aggregate([
+        ...netExpenseStages(expenseMatch(req.user._id, start, end, {
+          ...recurringFilter,
+          $or: [
+            { paymentMethod: { $in: ['current_account', 'debit_card', 'upi', 'netbanking', 'card', 'savings'] } },
+            { paymentMethod: { $ne: 'credit_card' }, tags: { $in: SAVINGS_EXPENSE_TAGS } },
+          ],
+          tags: { $nin: IGNORED_EXPENSE_TAGS },
+        })),
+        { $project: { description: 1, date: 1, paymentMethod: 1, memberId: 1, savingsAccountId: 1, netAmount: 1, tags: 1 } },
+      ]).then((items) => Expense.populate(items, [
+        { path: 'memberId', select: 'name', match: { userId: req.user._id } },
+        { path: 'savingsAccountId', model: SavingsAccount, select: 'name lastFourDigits', match: { userId: req.user._id } },
+      ])) : [],
+      includeAccountExpenses ? Transfer.find({
+        userId: req.user._id,
+        date: { $gte: start, $lte: end },
+        fromAccountType: { $in: ['current', 'savings'] },
+        toAccountType: 'credit_card',
+        tags: { $nin: IGNORED_EXPENSE_TAGS },
+      }).select('date amount tags fromAccountType fromMemberId fromSavingsAccountId toCreditCardId')
+        .populate([
+          { path: 'fromMemberId', select: 'name', match: { userId: req.user._id } },
+          { path: 'fromSavingsAccountId', model: SavingsAccount, select: 'name lastFourDigits', match: { userId: req.user._id } },
+          { path: 'toCreditCardId', select: 'bankName name', match: { userId: req.user._id } },
+        ])
+        .lean() : [],
+      req.query.includeCreditCardExpenses === 'true' ? Expense.aggregate([
+        ...netExpenseStages(expenseMatch(req.user._id, start, end, {
+          paymentMethod: 'credit_card',
+          tags: { $nin: IGNORED_EXPENSE_TAGS },
+        }), { includeAllRecoveries: true }),
+        { $match: { netAmount: { $gt: 0 } } },
+        { $sort: { netAmount: -1, date: -1, _id: -1 } },
+        { $project: { description: 1, date: 1, creditCardId: 1, netAmount: 1, tags: 1 } },
+      ]).then((items) => Expense.populate(items, {
+        path: 'creditCardId',
+        select: 'name lastFourDigits',
+        match: { userId: req.user._id },
+      })) : [],
       getAggregate(Income, req.user._id, { start, end }),
       getExpenseAggregate(req.user._id, { start: prevStart, end: prevEnd }, recurringFilter),
       getAggregate(Income, req.user._id, { start: prevStart, end: prevEnd }),
@@ -316,6 +378,44 @@ router.get('/', async (req, res) => {
       ]),
     ]);
 
+    const expenseItems = [
+      ...matchedExpenses.map(({ memberId, savingsAccountId, ...item }) => ({
+        ...item,
+        ...expenseSourceAccount(item.paymentMethod === 'savings', memberId, savingsAccountId),
+      })),
+      ...cardPayments.map((payment) => {
+        const card = payment.toCreditCardId;
+        const cardLabel = card?.bankName || card?.name;
+        return {
+          _id: payment._id,
+          date: payment.date,
+          description: cardLabel ? `${cardLabel} Credit Card Bill` : 'Credit Card Bill',
+          paymentMethod: payment.fromAccountType === 'savings' ? 'savings' : 'current_account',
+          netAmount: payment.amount,
+          tags: payment.tags,
+          ...expenseSourceAccount(payment.fromAccountType === 'savings', payment.fromMemberId, payment.fromSavingsAccountId),
+        };
+      }),
+    ].sort((a, b) => b.netAmount - a.netAmount || b.date - a.date || String(b._id).localeCompare(String(a._id)));
+    const accountExpenseItems = [];
+    const savingsExpenseItems = [];
+    for (const { tags, ...item } of expenseItems) {
+      if (isSavingsTagged(tags)) {
+        savingsExpenseItems.push(item);
+      } else {
+        accountExpenseItems.push(item);
+      }
+    }
+    const creditCardExpenseItems = [];
+    const creditCardSavingsItems = [];
+    for (const { tags, ...item } of matchedCardExpenses) {
+      if (isSavingsTagged(tags)) {
+        creditCardSavingsItems.push(item);
+      } else {
+        creditCardExpenseItems.push(item);
+      }
+    }
+
     const savings = totalIncome - totalExpense;
     const savingsRate = totalIncome > 0 ? ((savings / totalIncome) * 100).toFixed(1) : 0;
     const expenseChange = prevTotalExpense > 0 ? (((totalExpense - prevTotalExpense) / prevTotalExpense) * 100).toFixed(1) : 0;
@@ -330,6 +430,10 @@ router.get('/', async (req, res) => {
       summary: {
         totalIncome,
         totalExpense,
+        accountExpenses: accountExpenseItems.reduce((total, item) => total + item.netAmount, 0),
+        savingsExpenses: savingsExpenseItems.reduce((total, item) => total + item.netAmount, 0),
+        creditCardExpenses: creditCardExpenseItems.reduce((total, item) => total + item.netAmount, 0),
+        creditCardSavings: creditCardSavingsItems.reduce((total, item) => total + item.netAmount, 0),
         savings,
         savingsRate: parseFloat(savingsRate),
         expenseChange: parseFloat(expenseChange),
@@ -338,6 +442,10 @@ router.get('/', async (req, res) => {
         prevTotalIncome,
       },
       expenseByCategory,
+      accountExpenseItems,
+      savingsExpenseItems,
+      creditCardExpenseItems,
+      creditCardSavingsItems,
       expenseByMember,
       incomeByMember,
       dailyTrend,
