@@ -1,5 +1,4 @@
 const Expense = require('../models/Expense');
-const ExpenseRecovery = require('../models/ExpenseRecovery');
 const Income = require('../models/Income');
 const Subscription = require('../models/Subscription');
 const Transfer = require('../models/Transfer');
@@ -71,12 +70,11 @@ function withoutRecordedTransferCredits(incomes, transfers) {
   return incomes.filter((row) => !duplicates.has(row));
 }
 
-const emptyTotals = () => ({ income: 0, expenses: 0, recoveries: 0, transfers: 0, netCashFlow: 0 });
+const emptyTotals = () => ({ income: 0, expenses: 0, transfers: 0, netCashFlow: 0 });
 
 function addActivity(totals, row) {
   if (row.type === 'income') totals.income += row.amount;
   if (row.type === 'expense') totals.expenses += row.amount;
-  if (row.type === 'recovery') totals.recoveries += row.amount;
   if (row.type === 'transfer') totals.transfers += row.amount;
   totals.netCashFlow += row.signedAmount;
 }
@@ -86,7 +84,7 @@ async function monthlyStatement(userId, month, year, accountKeys = []) {
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 1);
   const dateFilter = { $gte: start, $lt: end };
-  const [expenses, incomes, transfers, recoveries, subscriptions] = await Promise.all([
+  const [expenses, incomes, transfers, subscriptions] = await Promise.all([
     Expense.find({ userId, date: dateFilter })
       .populate('memberId', 'name color')
       .populate('categoryId', 'name color')
@@ -104,9 +102,6 @@ async function monthlyStatement(userId, month, year, accountKeys = []) {
       .populate({ path: 'toSavingsAccountId', select: 'name bankName memberId', populate: { path: 'memberId', select: 'name color' } })
       .populate({ path: 'fromCreditCardId', select: 'name bankName lastFourDigits memberId', populate: { path: 'memberId', select: 'name color' } })
       .populate({ path: 'toCreditCardId', select: 'name bankName lastFourDigits memberId', populate: { path: 'memberId', select: 'name color' } })
-      .sort({ date: 1, createdAt: 1 }).lean(),
-    ExpenseRecovery.find({ userId, date: dateFilter })
-      .populate({ path: 'expenseId', populate: [{ path: 'memberId', select: 'name color' }, { path: 'categoryId', select: 'name color' }] })
       .sort({ date: 1, createdAt: 1 }).lean(),
     Subscription.find({ userId, isActive: true })
       .populate('memberId', 'name color').populate('categoryId', 'name color').populate('subCategoryId', 'name')
@@ -143,12 +138,6 @@ async function monthlyStatement(userId, month, year, accountKeys = []) {
         signedAmount: (Number(incoming) - Number(outgoing)) * row.amount, notes: row.notes || '', internal: true,
       }];
     }),
-    ...recoveries.filter((row) => row.expenseId && matchesExpenseAccount(row.expenseId, accounts)).map((row) => ({
-      id: `recovery:${id(row)}`, recordId: id(row), type: 'recovery', date: row.date,
-      memberId: id(row.expenseId.memberId), member: name(row.expenseId.memberId, 'Unassigned'), memberColor: row.expenseId.memberId?.color,
-      description: row.notes || 'Expense recovery', category: name(row.expenseId.categoryId, 'Recovery'), subCategory: '',
-      account: String(row.source || 'other').replaceAll('_', ' '), amount: row.amount, signedAmount: row.amount, notes: '', internal: false,
-    })),
   ].sort((a, b) => new Date(b.date) - new Date(a.date) || a.id.localeCompare(b.id));
 
   const existingSubscriptionIds = new Set(expenses.map((row) => id(row.subscriptionId)).filter(Boolean));

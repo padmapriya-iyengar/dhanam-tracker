@@ -41,25 +41,26 @@ test('monthly statements filter by account identity and include transfers in the
   }
 
   const household = await monthlyStatement('household', 11, 2026);
-  assert.deepEqual(household.totals, { income: 213, expenses: 90, recoveries: 5, transfers: 100, netCashFlow: 128 });
+  assert.deepEqual(household.totals, { income: 213, expenses: 90, transfers: 100, netCashFlow: 123 });
   assert.ok(household.activities.filter((row) => row.type === 'transfer').every((row) => row.signedAmount === 0));
 
   const current = await monthlyStatement('household', 11, 2026, ['current:member-1']);
-  assert.deepEqual(current.totals, { income: 200, expenses: 30, recoveries: 0, transfers: 100, netCashFlow: 70 });
+  assert.deepEqual(current.totals, { income: 200, expenses: 30, transfers: 100, netCashFlow: 70 });
   assert.equal(current.activities.find((row) => row.recordId === 'deposit').signedAmount, -80);
 
   const filteredSavings = await monthlyStatement('household', 11, 2026, ['savings:savings-1']);
-  assert.deepEqual(filteredSavings.totals, { income: 9, expenses: 15, recoveries: 0, transfers: 80, netCashFlow: 74 });
+  assert.deepEqual(filteredSavings.totals, { income: 9, expenses: 15, transfers: 80, netCashFlow: 74 });
   assert.deepEqual(filteredSavings.activities.filter((row) => row.amount === 80).map((row) => [row.recordId, row.signedAmount]), [['deposit', 80]]);
   assert.deepEqual(filteredSavings.pending.map((row) => row.id), ['savings-pending']);
   assert.equal(filteredSavings.members[0].netCashFlow, 74);
 
   const filteredCard = await monthlyStatement('household', 11, 2026, ['credit_card:card-1']);
-  assert.deepEqual(filteredCard.totals, { income: 0, expenses: 45, recoveries: 5, transfers: 20, netCashFlow: -20 });
+  assert.deepEqual(filteredCard.totals, { income: 0, expenses: 45, transfers: 20, netCashFlow: -25 });
+  assert.deepEqual(filteredCard.activities.map((row) => row.recordId), ['card', 'payment']);
   assert.deepEqual(filteredCard.pending.map((row) => row.id), ['card-pending']);
 
   const combined = await monthlyStatement('household', 11, 2026, ['current:member-1', 'savings:savings-1', 'savings:savings-1']);
-  assert.deepEqual(combined.totals, { income: 209, expenses: 45, recoveries: 0, transfers: 100, netCashFlow: 144 });
+  assert.deepEqual(combined.totals, { income: 209, expenses: 45, transfers: 100, netCashFlow: 144 });
   assert.deepEqual(combined.activities.filter((row) => row.recordId === 'deposit').map((row) => row.signedAmount), [0]);
   assert.deepEqual(combined.activities.filter((row) => row.recordId === 'payment').map((row) => row.signedAmount), [-20]);
 

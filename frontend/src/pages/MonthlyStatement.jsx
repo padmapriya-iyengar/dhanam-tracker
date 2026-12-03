@@ -1,4 +1,4 @@
-import { ArrowRightLeft, CalendarDays, CheckCircle2, ChevronDown, Download, FileText, Filter, Printer, ShoppingCart, TrendingUp, Undo2, X } from 'lucide-react';
+import { ArrowRightLeft, CalendarDays, CheckCircle2, ChevronDown, Download, FileText, Filter, Printer, ShoppingCart, TrendingUp, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DirhamSymbol from '../components/DirhamSymbol';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -10,7 +10,6 @@ const TYPE_META = {
   expense: { label: 'Expense', icon: ShoppingCart, tone: 'bg-rose-50 text-rose-700' },
   income: { label: 'Income', icon: TrendingUp, tone: 'bg-emerald-50 text-emerald-700' },
   transfer: { label: 'Transfer', icon: ArrowRightLeft, tone: 'bg-blue-50 text-blue-700' },
-  recovery: { label: 'Recovery', icon: Undo2, tone: 'bg-violet-50 text-violet-700' },
 };
 
 function money(value) {
@@ -139,7 +138,7 @@ function StatementDay({ date, rows }) {
         <div><p className="font-semibold text-slate-700">{new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: '2-digit', month: 'long' })}</p><p className="text-xs text-slate-400">{rows.length} activit{rows.length === 1 ? 'y' : 'ies'}</p></div>
         <div className="flex items-center gap-2"><p className={`text-sm font-bold ${dailyNet >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>Net {dailyNet >= 0 ? '+' : '-'}{money(dailyNet)}</p><ChevronDown size={16} className={`no-print text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} /></div>
       </button>
-      <div className={`statement-day-content divide-y divide-slate-100 ${open ? 'block' : 'hidden'}`}>{rows.map((row) => { const meta = TYPE_META[row.type] || TYPE_META.transfer; const Icon = meta.icon; return <div key={row.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-3 px-4 py-3 sm:grid-cols-[5rem_7rem_minmax(0,1fr)_9rem]"><p className="hidden text-xs text-slate-400 sm:block">{new Date(row.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p><div><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${meta.tone}`}><Icon size={11} /> {meta.label}</span><p className="mt-1 text-xs font-medium text-slate-600">{row.member}</p></div><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-800">{row.description}</p><p className="truncate text-xs text-slate-400">{[row.category, row.subCategory, row.account].filter(Boolean).join(' · ')}</p></div><p className={`text-right font-bold ${row.type === 'expense' ? 'text-rose-600' : row.type === 'income' || row.type === 'recovery' ? 'text-emerald-600' : 'text-blue-600'}`}>{row.signedAmount < 0 ? '-' : row.signedAmount > 0 ? '+' : ''}<DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(row.amount)}</p></div>; })}</div>
+      <div className={`statement-day-content divide-y divide-slate-100 ${open ? 'block' : 'hidden'}`}>{rows.map((row) => { const meta = TYPE_META[row.type] || TYPE_META.transfer; const Icon = meta.icon; return <div key={row.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-3 px-4 py-3 sm:grid-cols-[5rem_7rem_minmax(0,1fr)_9rem]"><p className="hidden text-xs text-slate-400 sm:block">{new Date(row.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p><div><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${meta.tone}`}><Icon size={11} /> {meta.label}</span><p className="mt-1 text-xs font-medium text-slate-600">{row.member}</p></div><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-800">{row.description}</p><p className="truncate text-xs text-slate-400">{[row.category, row.subCategory, row.account].filter(Boolean).join(' · ')}</p></div><p className={`text-right font-bold ${row.type === 'expense' ? 'text-rose-600' : row.type === 'income' ? 'text-emerald-600' : 'text-blue-600'}`}>{row.signedAmount < 0 ? '-' : row.signedAmount > 0 ? '+' : ''}<DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(row.amount)}</p></div>; })}</div>
     </article>
   );
 }
@@ -232,10 +231,10 @@ export default function MonthlyStatement() {
       {ready && <>
         <section className="statement-title hidden border-b-2 border-slate-800 pb-4 print:block"><p className="text-2xl font-bold text-slate-900">{activeHousehold?.householdName || 'Household'}</p><p className="text-sm text-slate-500">Monthly Household Statement · {periodLabel} · {scopeLabel}</p></section>
 
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
             ['Income', statement.totals.income, 'text-emerald-700'], ['Expenses', statement.totals.expenses, 'text-rose-700'],
-            ['Recoveries', statement.totals.recoveries, 'text-violet-700'], ['Transfers', statement.totals.transfers, 'text-blue-700'], ['Net cash flow', statement.totals.netCashFlow, statement.totals.netCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-700'],
+            ['Transfers', statement.totals.transfers, 'text-blue-700'], ['Net cash flow', statement.totals.netCashFlow, statement.totals.netCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-700'],
           ].map(([label, value, tone]) => <div key={label} className="rounded-xl border border-slate-100 bg-white p-4"><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p><p className={`mt-1 text-xl font-bold ${tone}`}><DirhamSymbol className="mr-0.5 inline h-[0.85em] w-auto align-middle" />{fmt(value)}</p>{label === 'Transfers' && <p className="mt-1 text-[10px] text-slate-400">{accountKeys.length ? 'Transfers within the selection net to zero' : 'Excluded from net cash flow'}</p>}</div>)}
         </section>
 
