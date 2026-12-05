@@ -374,7 +374,10 @@ html.dark ::-webkit-scrollbar-thumb:hover { background: #56627a; }
   .statement-title { display: block !important; }
   .statement-collapsible-content { display: block !important; margin-top: 10px !important; }
   .statement-day-content { display: block !important; }
-  .statement-print-heading { display: flex !important; }
-  .statement-day { break-inside: avoid; box-shadow: none !important; }
+  .statement-print-heading { display: flex !important; break-after: avoid; }
+  .statement-day { overflow: visible !important; box-shadow: none !important; }
+  .statement-day > button { break-after: avoid; }
+  .statement-day-content > div { break-inside: avoid; }
+  .statement-day-content .truncate { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   .monthly-statement .card { break-inside: avoid; box-shadow: none !important; }
 }

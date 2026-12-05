@@ -5,9 +5,6 @@ const Transfer = require('../models/Transfer');
 
 const id = (value) => value?._id?.toString?.() || value?.toString?.() || '';
 const name = (value, fallback = '') => value?.name || fallback;
-const statementDay = new Intl.DateTimeFormat('en-CA', {
-  timeZone: process.env.APP_TIMEZONE || 'Asia/Dubai', year: 'numeric', month: '2-digit', day: '2-digit',
-});
 const accountKey = (type, value) => id(value) ? `${type}:${id(value)}` : '';
 const incomeAccountKey = (row) => row.savingsAccountId
   ? accountKey('savings', row.savingsAccountId)
@@ -40,43 +37,22 @@ function transferAccount(row, side) {
   return { key: accountKey(type, value), label: accountLabel(type, member, savings, card), owner: member || value?.memberId };
 }
 
-function withoutRecordedTransferCredits(incomes, transfers) {
-  const matches = new Map();
-  const creditKey = (account, row) => `${account}|${statementDay.format(new Date(row.date))}|${row.amount}`;
+const currentPaymentMethods = new Set(['current_account', 'debit_card', 'upi', 'netbanking', 'card']);
+const isSavings = (row) => row.tags?.some((tag) => /^(#)?savings$/i.test(tag));
+const isCardPurchase = (row) => Boolean(row.creditCardId || row.paymentMethod === 'credit_card');
+const emptyTotals = () => ({ income: 0, expenses: 0, cardTransactions: 0, savings: 0, netCashFlow: 0 });
 
-  for (const row of transfers) {
-    const { key } = transferAccount(row, 'to');
-    if (!key) continue;
-    const match = creditKey(key, row);
-    matches.set(match, (matches.get(match) || 0) + 1);
-  }
-
-  const candidates = new Map();
-  for (const row of incomes) {
-    if (!/\b(?:remittance|(?:(?:inward|incoming|bank|funds?)\s+transfer)|transfer\s+(?:in|from|received))\b/i.test(`${row.source || ''} ${row.description || ''}`)) continue;
-    const account = incomeAccountKey(row);
-    if (!account) continue;
-    const match = creditKey(account, row);
-    if (!matches.has(match)) continue;
-    if (!candidates.has(match)) candidates.set(match, []);
-    candidates.get(match).push(row);
-  }
-
-  // Leave ambiguous groups visible rather than guessing which credit matches.
-  const duplicates = new Set();
-  for (const [match, rows] of candidates) {
-    if (rows.length === matches.get(match)) rows.forEach((row) => duplicates.add(row));
-  }
-  return incomes.filter((row) => !duplicates.has(row));
+function expenseStatementCategory(row) {
+  if (isSavings(row)) return 'savings';
+  if (isCardPurchase(row)) return null;
+  return row.savingsAccountId || row.paymentMethod === 'savings' || currentPaymentMethods.has(row.paymentMethod)
+    ? 'expenses' : null;
 }
 
-const emptyTotals = () => ({ income: 0, expenses: 0, transfers: 0, netCashFlow: 0 });
-
 function addActivity(totals, row) {
-  if (row.type === 'income') totals.income += row.amount;
-  if (row.type === 'expense') totals.expenses += row.amount;
-  if (row.type === 'transfer') totals.transfers += row.amount;
-  totals.netCashFlow += row.signedAmount;
+  if (row.statementCategory) totals[row.statementCategory] += row.amount;
+  if (row.cardPurchase) totals.cardTransactions += row.amount;
+  totals.netCashFlow = totals.income - totals.expenses;
 }
 
 async function monthlyStatement(userId, month, year, accountKeys = []) {
@@ -110,15 +86,16 @@ async function monthlyStatement(userId, month, year, accountKeys = []) {
 
   const activities = [
     ...expenses.filter((row) => matchesExpenseAccount(row, accounts)).map((row) => ({
-      id: `expense:${id(row)}`, recordId: id(row), type: 'expense', date: row.date,
+      id: `expense:${id(row)}`, recordId: id(row), type: 'expense', date: row.date, statementCategory: expenseStatementCategory(row),
+      cardPurchase: isCardPurchase(row),
       memberId: id(row.memberId), member: name(row.memberId, 'Unassigned'), memberColor: row.memberId?.color,
       description: row.description || row.categoryId?.name || 'Expense', category: name(row.categoryId, 'Uncategorized'),
       subCategory: name(row.subCategoryId), account: row.creditCardId ? `${row.creditCardId.bankName || ''} ${row.creditCardId.name}`.trim() : row.savingsAccountId?.name || String(row.paymentMethod || '').replaceAll('_', ' '),
       amount: row.amount, signedAmount: -row.amount, notes: row.notes || '', internal: false,
     })),
-    ...withoutRecordedTransferCredits(incomes, transfers)
+    ...incomes
       .filter((row) => !accounts.size || accounts.has(incomeAccountKey(row))).map((row) => ({
-      id: `income:${id(row)}`, recordId: id(row), type: 'income', date: row.date,
+      id: `income:${id(row)}`, recordId: id(row), type: 'income', date: row.date, statementCategory: 'income',
       memberId: id(row.memberId), member: name(row.memberId, 'Unassigned'), memberColor: row.memberId?.color,
       description: row.description || row.source || 'Income', category: row.source || 'Income', subCategory: '',
       account: row.savingsAccountId?.name || `${name(row.memberId, 'Household')} current account`, amount: row.amount, signedAmount: row.amount, notes: '', internal: false,
@@ -130,8 +107,12 @@ async function monthlyStatement(userId, month, year, accountKeys = []) {
       const incoming = accounts.has(to.key);
       if (accounts.size && !outgoing && !incoming) return [];
       const owner = (incoming && !outgoing ? to.owner : from.owner) || from.owner || to.owner;
+      const fromBankAccount = row.fromAccountType === 'current' || row.fromAccountType === 'savings';
+      const statementCategory = !accounts.size || outgoing
+        ? isSavings(row) ? 'savings' : fromBankAccount && row.toAccountType === 'credit_card' ? 'expenses' : null
+        : null;
       return [{
-        id: `transfer:${id(row)}`, recordId: id(row), type: 'transfer', date: row.date,
+        id: `transfer:${id(row)}`, recordId: id(row), type: 'transfer', date: row.date, statementCategory,
         memberId: id(owner), member: name(owner, 'Household'), memberColor: owner?.color,
         description: row.description || 'Transfer', category: row.budgetTreatment === 'card_payment' ? 'Card payment' : 'Transfer', subCategory: '',
         account: `${from.label} -> ${to.label}`, amount: row.amount,
