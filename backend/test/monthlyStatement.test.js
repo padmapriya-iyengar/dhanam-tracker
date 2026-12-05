@@ -90,3 +90,34 @@ test('monthly statements filter by account identity and include transfers in the
   assert.deepEqual(empty.activities, []);
   assert.equal(empty.totals.netCashFlow, 0);
 });
+
+test('January statement selects income by funding month, including December salary by default', async (t) => {
+  for (const model of ['Expense', 'Transfer', 'Subscription']) {
+    t.mock.method(require(`../src/models/${model}`), 'find', () => {
+      const query = { populate: () => query, sort: () => query, lean: async () => [] };
+      return query;
+    });
+  }
+  const salaryDate = new Date(2026, 11, 28);
+  const findIncome = t.mock.method(require('../src/models/Income'), 'find', () => {
+    const query = {
+      populate: () => query,
+      sort: () => query,
+      lean: async () => [{ _id: 'salary', source: 'Salary', date: salaryDate, amount: 500 }],
+    };
+    return query;
+  });
+
+  const statement = await monthlyStatement('household', 1, 2027);
+  assert.deepEqual(findIncome.mock.calls[0].arguments[0], {
+    userId: 'household',
+    $or: [
+      { fundingOverride: true, fundingMonth: 1, fundingYear: 2027 },
+      { fundingOverride: { $ne: true }, source: /^salary$/i, month: 12, year: 2026 },
+      { fundingOverride: { $ne: true }, source: { $not: /^salary$/i }, month: 1, year: 2027 },
+    ],
+  });
+  assert.equal(statement.totals.income, 500);
+  assert.equal(statement.totals.netCashFlow, 500);
+  assert.equal(statement.activities[0].date, salaryDate);
+});

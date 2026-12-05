@@ -1,6 +1,7 @@
 const Expense = require('../models/Expense');
 const ExpenseRecovery = require('../models/ExpenseRecovery');
 const Income = require('../models/Income');
+const incomeFundingMatch = require('./incomeFundingMatch');
 const Transfer = require('../models/Transfer');
 const CreditCard = require('../models/CreditCard');
 const Subscription = require('../models/Subscription');
@@ -142,19 +143,11 @@ function latestClosedCycle(card, anchor, cutoff) {
 
 async function monthlyFunding(userId, month, year, memberId = null) {
   const member = memberId ? { memberId } : {};
-  const previous = new Date(year, month - 2, 1);
   const now = new Date();
   const selectedIsCurrent = now.getMonth() + 1 === month && now.getFullYear() === year;
   const paymentCutoff = selectedIsCurrent ? now : atDay(year, month - 1, new Date(year, month, 0).getDate());
-  const incomeFundingMatch = {
-    $or: [
-      { fundingOverride: true, fundingMonth: month, fundingYear: year },
-      { fundingOverride: { $ne: true }, source: /^salary$/i, month: previous.getMonth() + 1, year: previous.getFullYear() },
-      { fundingOverride: { $ne: true }, source: { $not: /^salary$/i }, month, year },
-    ],
-  };
   const [incomes, directExpenses, expenseTransfers, cards, cardPayments, monthlyCardPayments, recurringRules, generatedRecurring] = await Promise.all([
-    Income.find({ userId, ...member, ...incomeFundingMatch }).populate('memberId', 'name').lean(),
+    Income.find({ userId, ...member, ...incomeFundingMatch(month, year) }).populate('memberId', 'name').lean(),
     Expense.find({ userId, ...member, paymentMethod: { $ne: 'credit_card' }, ...monthMatch('planningMonth', 'planningYear', 'month', 'year', month, year) }).populate('memberId', 'name').populate('savingsAccountId', 'name').lean(),
     Transfer.find({ userId, budgetTreatment: 'monthly_expense', ...monthMatch('planningMonth', 'planningYear', 'month', 'year', month, year) })
       .populate('fromMemberId', 'name').populate('fromSavingsAccountId', 'name').populate('fromCreditCardId', 'name')

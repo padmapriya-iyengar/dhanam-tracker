@@ -2,6 +2,7 @@ const Expense = require('../models/Expense');
 const Income = require('../models/Income');
 const Subscription = require('../models/Subscription');
 const Transfer = require('../models/Transfer');
+const incomeFundingMatch = require('./incomeFundingMatch');
 
 const id = (value) => value?._id?.toString?.() || value?.toString?.() || '';
 const name = (value, fallback = '') => value?.name || fallback;
@@ -68,7 +69,7 @@ async function monthlyStatement(userId, month, year, accountKeys = []) {
       .populate('creditCardId', 'name bankName lastFourDigits')
       .populate('savingsAccountId', 'name bankName')
       .sort({ date: 1, createdAt: 1 }).lean(),
-    Income.find({ userId, date: dateFilter })
+    Income.find({ userId, ...incomeFundingMatch(month, year) })
       .populate('memberId', 'name color')
       .populate('savingsAccountId', 'name bankName')
       .sort({ date: 1, createdAt: 1 }).lean(),
